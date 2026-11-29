@@ -229,6 +229,103 @@ def test_subscribers_get_previous_and_new_values():
     backing_store.set("name", "Bill")
     assert changes == [("name", None, "Samwel"), ("name", "Samwel", "Bill")]
 
+
+@pytest.mark.parametrize("removed", [("second",), ("second", "third")])
+def test_notification_skips_subscriptions_removed_by_an_earlier_callback(removed):
+    backing_store = InMemoryBackingStore()
+    changes = []
+
+    def first(key, old, new):
+        changes.append(("first", key, old, new))
+        if new == "initial":
+            for subscription_id in removed:
+                backing_store.unsubscribe(subscription_id)
+
+    backing_store.subscribe(first, "first")
+    backing_store.subscribe(lambda *args: changes.append(("second", *args)), "second")
+    backing_store.subscribe(lambda *args: changes.append(("third", *args)), "third")
+    backing_store.set("name", "initial")
+    backing_store.set("name", "updated")
+    remaining = [name for name in ["first", "second", "third"] if name not in removed]
+    assert changes == [
+        (name, "name", old, new)
+        for old, new in [(None, "initial"), ("initial", "updated")]
+        for name in remaining
+    ]
+    assert backing_store.get("name") == "updated"
+
+
+def test_notification_allows_a_callback_to_unsubscribe_itself():
+    backing_store = InMemoryBackingStore()
+    changes = []
+
+    def once(*args):
+        changes.append("once")
+        backing_store.unsubscribe("once")
+
+    backing_store.subscribe(once, "once")
+    backing_store.subscribe(lambda *args: changes.append("persistent"), "persistent")
+    backing_store.set("name", "initial")
+    backing_store.set("name", "updated")
+    assert changes == ["once", "persistent", "persistent"]
+
+
+def test_notification_defers_new_subscriptions_to_the_next_change():
+    backing_store = InMemoryBackingStore()
+    changes = []
+
+    def first(key, old, new):
+        changes.append("first")
+        if new == "initial":
+            backing_store.subscribe(lambda *args: changes.append("new"), "new")
+
+    backing_store.subscribe(first, "first")
+    backing_store.set("name", "initial")
+    assert changes == ["first"]
+    backing_store.set("name", "updated")
+    assert changes == ["first", "first", "new"]
+
+
+def test_notification_uses_a_replacement_for_a_pending_subscription():
+    backing_store = InMemoryBackingStore()
+    changes = []
+    backing_store.subscribe(
+        lambda *args: backing_store.subscribe(lambda *args: changes.append("new"), "pending"),
+        "first",
+    )
+    backing_store.subscribe(lambda *args: changes.append("old"), "pending")
+    backing_store.set("name", "value")
+    assert changes == ["new"]
+
+
+def test_notification_calls_falsy_callable_subscribers():
+    backing_store = InMemoryBackingStore()
+    changes = []
+
+    class FalsyCallback:
+        def __bool__(self):
+            return False
+
+        def __call__(self, *args):
+            changes.append(args)
+
+    backing_store.subscribe(FalsyCallback())
+    backing_store.set("name", "value")
+    assert changes == [("name", None, "value")]
+
+
+def test_notification_propagates_callback_key_errors():
+    backing_store = InMemoryBackingStore()
+    error = KeyError("raised by the callback")
+
+    def failing(*args):
+        raise error
+
+    backing_store.subscribe(failing)
+    with pytest.raises(KeyError) as raised:
+        backing_store.set("name", "value")
+    assert raised.value is error
+
 def test_list_items_notify_the_store_once_per_change():
     backing_store = InMemoryBackingStore()
     colleague = MockEntity(id="2f8c9b8c-8ea0-46b2-9c6d-660c9b7bf6af")
