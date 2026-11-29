@@ -1,5 +1,6 @@
 from datetime import date, datetime, time, timedelta, timezone
 from enum import Enum
+from urllib.parse import parse_qs
 from uuid import UUID
 
 import pytest
@@ -76,6 +77,35 @@ def test_get_str_value():
     parse_node = FormParseNode("Megan+Bowen")
     result = parse_node.get_str_value()
     assert result == "Megan Bowen"
+
+
+@pytest.mark.parametrize("value", [
+    " north", "north ", " north ", " ", "\t", "\r\n", "\u00a0north\u00a0",
+    "north", "+north+", "%20north%20",
+])
+def test_child_string_preserves_form_value_whitespace(value):
+    raw = f"officeLocation={value}"
+    expected = parse_qs(raw, keep_blank_values=True)["officeLocation"][0]
+    child = FormParseNode(raw).get_child_node("officeLocation")
+    assert child is not None
+    assert child.get_str_value() == expected
+
+
+@pytest.mark.parametrize("value", [" north ", "\t", "\r\n", "north"])
+def test_object_string_preserves_form_value_whitespace(value):
+    raw = f"officeLocation={value}"
+    node = FormParseNodeFactory().get_root_parse_node(
+        "application/x-www-form-urlencoded", raw.encode("utf-8")
+    )
+    result = node.get_object_value(TestEntity)
+    assert result.office_location == parse_qs(raw, keep_blank_values=True)["officeLocation"][0]
+
+
+@pytest.mark.parametrize("values", [[" north ", " south "], [" ", "south"], ["north", "south"]])
+def test_repeated_strings_preserve_form_value_whitespace(values):
+    raw = "&".join(f"deviceNames={value}" for value in values)
+    result = FormParseNode(raw).get_object_value(TestEntity)
+    assert result.device_names == parse_qs(raw, keep_blank_values=True)["deviceNames"]
 
 
 def test_get_int_value():

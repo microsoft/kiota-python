@@ -397,7 +397,6 @@ class FormParseNode(ParseNode):
             if '=' in field:
                 key, value = field.split('=', 1)
                 key = self._sanitize_key(key)
-                value = value.strip()
                 field_values[key].append(value)
 
         # Convert lists to comma-separated strings
