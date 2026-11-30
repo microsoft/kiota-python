@@ -237,10 +237,14 @@ class JsonParseNode(ParseNode):
 
     @staticmethod
     def _get_int_value(value: Any) -> Optional[int]:
+        if isinstance(value, bool):
+            return None
         return value if isinstance(value, int) else None
 
     @staticmethod
     def _get_float_value(value: Any) -> Optional[float]:
+        if isinstance(value, bool):
+            return None
         return float(value) if isinstance(value, (float, int)) else None
 
     @staticmethod
