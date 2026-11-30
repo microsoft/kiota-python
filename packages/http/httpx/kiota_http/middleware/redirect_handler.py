@@ -76,6 +76,13 @@ class RedirectHandler(BaseMiddleware):
         max_redirect = current_options.max_redirect
         history: list[httpx.Request] = []
 
+        async def close_on_error(response: httpx.Response) -> None:
+            try:
+                await response.aclose()
+            except BaseException:
+                # Cleanup must not replace the error that discarded this response.
+                pass
+
         while max_redirect >= 0:
             _redirect_span = self._create_observability_span(
                 request, f"RedirectHandler_send - redirect {len(history)}"
@@ -91,12 +98,17 @@ class RedirectHandler(BaseMiddleware):
                         if max_redirect < 0:
                             exc = RedirectError(f"Too many redirects. {history}")
                             _redirect_span.record_exception(exc)
+                            await close_on_error(response)
                             raise exc
                         break
                     _redirect_span.set_attribute(REDIRECT_COUNT_KEY, len(history))
-                    new_request = self._build_redirect_request(
-                        request, response, current_options, request_options
-                    )
+                    try:
+                        new_request = self._build_redirect_request(
+                            request, response, current_options, request_options
+                        )
+                    except BaseException:
+                        await close_on_error(response)
+                        raise
                     history.append(request)
                     request = new_request
                     await response.aclose()
