@@ -146,6 +146,104 @@ class SingleRedirectHandler(RedirectHandler):
         return len(history) == 0
 
 
+class TrackingStream(httpx.AsyncByteStream):
+
+    def __init__(self, close_error=None):
+        self.closed = False
+        self.close_error = close_error
+
+    async def __aiter__(self):
+        yield b"unread body"
+
+    async def aclose(self):
+        self.closed = True
+        if self.close_error is not None:
+            raise self.close_error
+
+
+def redirect_response(stream, location="/next"):
+    return httpx.Response(FOUND, headers={LOCATION_HEADER: location}, stream=stream)
+
+
+def stream_transport(*responses):
+    hops = iter(responses)
+    return httpx.MockTransport(lambda request: next(hops))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit, close_error", [(0, None), (2, None), (0, OSError("close failed"))])
+async def test_redirect_stream_closed_at_limit(limit, close_error):
+    streams = [TrackingStream() for _ in range(limit)] + [TrackingStream(close_error)]
+    handler = RedirectHandler(RedirectHandlerOption(max_redirect=limit))
+    async with stream_transport(*(redirect_response(stream) for stream in streams)) as transport:
+        with pytest.raises(RedirectError, match="Too many redirects"):
+            await handler.send(httpx.Request("GET", BASE_URL), transport)
+    assert all(stream.closed for stream in streams)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("location, message", [
+    ("http://example.com/next", "changing schemes"),
+    ("https://example.com:invalid/next", "Invalid URL in location header"),
+])
+async def test_redirect_stream_closed_for_invalid_location(location, message):
+    stream = TrackingStream()
+    async with stream_transport(redirect_response(stream, location)) as transport:
+        with pytest.raises(Exception, match=message):
+            await RedirectHandler().send(httpx.Request("GET", BASE_URL), transport)
+    assert stream.closed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error, close_error", [
+    (RuntimeError("scrub failed"), None),
+    (RuntimeError("scrub failed"), asyncio.CancelledError()),
+    (asyncio.CancelledError(), OSError("close failed")),
+])
+async def test_redirect_stream_closed_on_scrubber_error(error, close_error):
+    def scrub(request, url):
+        raise error
+
+    stream = TrackingStream(close_error)
+    handler = RedirectHandler(RedirectHandlerOption(scrub_sensitive_headers=scrub))
+    async with stream_transport(redirect_response(stream)) as transport:
+        with pytest.raises(type(error)) as raised:
+            await handler.send(httpx.Request("GET", BASE_URL), transport)
+    assert raised.value is error
+    assert stream.closed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("handler, statuses", [
+    (RedirectHandler(), [FOUND, 200]),
+    (RedirectHandler(RedirectHandlerOption(should_redirect=False)), [FOUND]),
+    (SingleRedirectHandler(), [FOUND, FOUND]),
+], ids=["followed", "disabled", "stopped-by-increment"])
+async def test_redirect_stream_returned_open(handler, statuses):
+    streams = [TrackingStream() for _ in statuses]
+    responses = [
+        redirect_response(stream) if status == FOUND else httpx.Response(status, stream=stream)
+        for status, stream in zip(statuses, streams)
+    ]
+    async with stream_transport(*responses) as transport:
+        response = await handler.send(httpx.Request("GET", BASE_URL), transport)
+        assert response is responses[-1]
+        assert all(stream.closed for stream in streams[:-1])
+        assert not streams[-1].closed
+        assert await response.aread() == b"unread body"
+
+
+@pytest.mark.asyncio
+async def test_redirect_stream_close_error_propagates_when_following():
+    error = OSError("close failed")
+    stream = TrackingStream(error)
+    async with stream_transport(redirect_response(stream)) as transport:
+        with pytest.raises(OSError) as raised:
+            await RedirectHandler().send(httpx.Request("GET", BASE_URL), transport)
+    assert raised.value is error
+    assert stream.closed
+
+
 @pytest.mark.asyncio
 async def test_increment_override_stops_redirects():
     requests = []
