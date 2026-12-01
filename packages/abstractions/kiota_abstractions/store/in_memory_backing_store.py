@@ -139,8 +139,7 @@ class InMemoryBackingStore(BackingStore[T], Generic[T]):
                 self._ensure_collection_size_is_consistent(key, val, collection)
 
         return [
-            (key, val if collection is None else collection)
-            for key, (changed, val, collection) in list(self.__store.items())
+            (key, val) for key, (changed, val, _) in list(self.__store.items())
             if changed or not self.return_only_changed_values
         ]
 
