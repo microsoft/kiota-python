@@ -260,12 +260,16 @@ class FormParseNode(ParseNode):
                     deserialize but the model doesn't support additional data"
                 )
 
-    # Same rule as JsonParseNode.try_get_anything: untyped strings are only converted
-    # when they are full ISO dates/datetimes or canonical UUIDs. The lenient parsers
-    # turned values such as "2024" or "19-2026" into times.
-    _ISO_DATETIME_OR_DATE_PATTERN = re.compile(r'^\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}|$)')
-    _CANONICAL_UUID_PATTERN = re.compile(
-        r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    # Untyped strings are only converted when they are exactly the canonical form of
+    # a type: an RFC 3339 date-time with offset, an RFC 3339 full-date or a hyphenated
+    # UUID. Anything else stays a string, so values such as "2024" or "19-2026" are
+    # not turned into times.
+    _DATETIME_PATTERN = re.compile(
+        r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})'
+    )
+    _DATE_PATTERN = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+    _UUID_PATTERN = re.compile(
+        r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
     )
 
     def try_get_anything(self, value: Any) -> Any:
@@ -276,16 +280,15 @@ class FormParseNode(ParseNode):
         if isinstance(value, dict):
             return dict(map(lambda x: (x[0], self.try_get_anything(x[1])), value.items()))
         if isinstance(value, str):
-            if self._ISO_DATETIME_OR_DATE_PATTERN.match(value):
-                try:
+            try:
+                if self._DATETIME_PATTERN.fullmatch(value):
                     return datetime_from_iso_format_compat(value)
-                except ValueError:
-                    pass
-            elif self._CANONICAL_UUID_PATTERN.match(value):
-                try:
+                if self._DATE_PATTERN.fullmatch(value):
+                    return date.fromisoformat(value)
+                if self._UUID_PATTERN.fullmatch(value):
                     return UUID(value)
-                except ValueError:
-                    pass
+            except ValueError:
+                pass
             return value
         raise ValueError(f"Unexpected additional value type {type(value)} during deserialization.")
 

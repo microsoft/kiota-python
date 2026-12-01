@@ -338,6 +338,15 @@ def test_try_get_anything_out_of_range_timedelta_overflow_fallback():
         "12-25",
         "2023-10",
         "d41d8cd98f00b204e9800998ecf8427e",  # 32-hex string parsed as a UUID
+        # not the canonical form of a date-time, date or UUID
+        "2023-10-05T14:48:00",
+        "2023-10-05T14:48Z",
+        "2023-10-05t14:48:00Z",
+        "2023-10-05 14:48:00+02:00",
+        "2023-10-05T14:48:00+0200",
+        "2023-10-05T14:48:00Z (UTC)",
+        "2023-02-30",
+        "{8f841f30-e6e3-439a-a812-ebd369559c36}",
     ],
 )
 def test_additional_data_does_not_coerce_text_values(value):
@@ -349,23 +358,18 @@ def test_additional_data_does_not_coerce_text_values(value):
 @pytest.mark.parametrize(
     "value, expected",
     [
-        ("2023-10-05", datetime(2023, 10, 5)),
-        ("2023-10-05T14:48:00", datetime(2023, 10, 5, 14, 48)),
+        ("2023-10-05", date(2023, 10, 5)),
         ("2023-10-05T14:48:00Z", datetime(2023, 10, 5, 14, 48, tzinfo=timezone.utc)),
         ("2023-10-05T14:48:00+00:00", datetime(2023, 10, 5, 14, 48, tzinfo=timezone.utc)),
         (
             "2023-10-05T14:48:00.123456-05:00",
             datetime(2023, 10, 5, 14, 48, 0, 123456, tzinfo=timezone(timedelta(hours=-5))),
         ),
-        ("2023-10-05t14:48:00Z", datetime(2023, 10, 5, 14, 48, tzinfo=timezone.utc)),
-        (
-            "2023-10-05 14:48:00+02:00",
-            datetime(2023, 10, 5, 14, 48, tzinfo=timezone(timedelta(hours=2))),
-        ),
+        ("2023-10-05T14:48:00.1Z", datetime(2023, 10, 5, 14, 48, 0, 100000, tzinfo=timezone.utc)),
         ("8f841f30-e6e3-439a-a812-ebd369559c36", UUID("8f841f30-e6e3-439a-a812-ebd369559c36")),
     ],
 )
-def test_additional_data_converts_iso_datetimes_and_canonical_uuids(value, expected):
+def test_additional_data_converts_canonical_dates_datetimes_and_uuids(value, expected):
     result = FormParseNode(f"extra={quote_plus(value)}").get_object_value(TestEntity)
     assert type(result.additional_data["extra"]) is type(expected)
     assert result.additional_data["extra"] == expected
