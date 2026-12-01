@@ -36,7 +36,7 @@ class ParseNodeFactoryRegistry(ParseNodeFactory):
         if content is None:
             raise Exception("Content cannot be null")
 
-        vendor_specific_content_type = content_type.split(';')[0]
+        vendor_specific_content_type = content_type.split(';')[0].strip()
         cleaned_content_type = re.sub(r'[^/]+\+', '', vendor_specific_content_type)
         # Preserve direct exact-key registrations; normal registration uses lowercase keys.
         for candidate in (
