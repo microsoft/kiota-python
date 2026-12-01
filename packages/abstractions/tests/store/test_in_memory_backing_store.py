@@ -204,8 +204,8 @@ def test_backing_store_embedded_in_model_by_updating_nested_backed_model_collect
     assert  changed_values[0][0] == "colleagues" # Backingstore should detect colleagues property changed
     colleagues = changed_values[0][1]
     assert len(colleagues) == 2
-    assert colleagues[0][0].id ==  "2f8c9b8c-8ea0-46b2-9c6d-660c9b7bf6af" # hasn't changed
-    assert colleagues[0][1].id == "2fe22fe5-1132-42cf-90f9-1dc17e325a74"
+    assert colleagues[0].id == "2f8c9b8c-8ea0-46b2-9c6d-660c9b7bf6af" # hasn't changed
+    assert colleagues[1].id == "2fe22fe5-1132-42cf-90f9-1dc17e325a74"
     
         
         

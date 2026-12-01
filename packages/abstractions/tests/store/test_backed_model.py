@@ -23,5 +23,4 @@ def test_backed_model_return_only_changed_values_true(mock_user):
     # change a property value
     mock_user.business_phones = ["+1 234 567 8901"]
     # returns the changed value
-    assert mock_user.backing_store.enumerate_() == [('business_phones', (["+1 234 567 8901"], 1))]
-    
+    assert mock_user.backing_store.enumerate_() == [('business_phones', ["+1 234 567 8901"])]
