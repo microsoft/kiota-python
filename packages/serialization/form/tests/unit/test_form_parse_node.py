@@ -1,6 +1,6 @@
 from datetime import date, datetime, time, timedelta, timezone
 from enum import Enum
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote_plus
 from uuid import UUID
 
 import pytest
@@ -322,6 +322,53 @@ def test_try_get_anything_out_of_range_timedelta_overflow_fallback():
     parse_node = FormParseNode("extra=50001140846%3A00021")
     entity = parse_node.get_object_value(TestEntity)
     assert entity.additional_data.get("extra") == "50001140846:00021"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "19-2026",  # invoice number, parsed as time(19, 0) at offset -20:26
+        "100-012863299",  # invoice number
+        "11.0",  # version string, parsed as time(11, 0)
+        "10:30",
+        "12",  # parsed as time(12, 0)
+        "2024",  # parsed as time(20, 24)
+        "20240101",  # parsed as a compact datetime
+        "P1D",  # parsed as a duration
+        "12-25",
+        "2023-10",
+        "d41d8cd98f00b204e9800998ecf8427e",  # 32-hex string parsed as a UUID
+    ],
+)
+def test_additional_data_does_not_coerce_text_values(value):
+    result = FormParseNode(f"extra={quote_plus(value)}").get_object_value(TestEntity)
+    assert isinstance(result.additional_data["extra"], str)
+    assert result.additional_data["extra"] == value
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("2023-10-05", datetime(2023, 10, 5)),
+        ("2023-10-05T14:48:00", datetime(2023, 10, 5, 14, 48)),
+        ("2023-10-05T14:48:00Z", datetime(2023, 10, 5, 14, 48, tzinfo=timezone.utc)),
+        ("2023-10-05T14:48:00+00:00", datetime(2023, 10, 5, 14, 48, tzinfo=timezone.utc)),
+        (
+            "2023-10-05T14:48:00.123456-05:00",
+            datetime(2023, 10, 5, 14, 48, 0, 123456, tzinfo=timezone(timedelta(hours=-5))),
+        ),
+        ("2023-10-05t14:48:00Z", datetime(2023, 10, 5, 14, 48, tzinfo=timezone.utc)),
+        (
+            "2023-10-05 14:48:00+02:00",
+            datetime(2023, 10, 5, 14, 48, tzinfo=timezone(timedelta(hours=2))),
+        ),
+        ("8f841f30-e6e3-439a-a812-ebd369559c36", UUID("8f841f30-e6e3-439a-a812-ebd369559c36")),
+    ],
+)
+def test_additional_data_converts_iso_datetimes_and_canonical_uuids(value, expected):
+    result = FormParseNode(f"extra={quote_plus(value)}").get_object_value(TestEntity)
+    assert type(result.additional_data["extra"]) is type(expected)
+    assert result.additional_data["extra"] == expected
 
 
 @pytest.mark.parametrize("text", ["2:00:00", "2 days, 0:00:00.000001"])

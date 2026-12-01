@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import re
 import warnings
 from collections import defaultdict
 from collections.abc import Callable
@@ -259,6 +260,14 @@ class FormParseNode(ParseNode):
                     deserialize but the model doesn't support additional data"
                 )
 
+    # Same rule as JsonParseNode.try_get_anything: untyped strings are only converted
+    # when they are full ISO dates/datetimes or canonical UUIDs. The lenient parsers
+    # turned values such as "2024" or "19-2026" into times.
+    _ISO_DATETIME_OR_DATE_PATTERN = re.compile(r'^\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}|$)')
+    _CANONICAL_UUID_PATTERN = re.compile(
+        r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    )
+
     def try_get_anything(self, value: Any) -> Any:
         if isinstance(value, (int, float, bool)) or value is None:
             return value
@@ -267,29 +276,16 @@ class FormParseNode(ParseNode):
         if isinstance(value, dict):
             return dict(map(lambda x: (x[0], self.try_get_anything(x[1])), value.items()))
         if isinstance(value, str):
-            try:
-                datetime_obj = datetime_from_iso_format_compat(value)
-                return datetime_obj
-            except ValueError:
-                pass
-            try:
-                return UUID(value)
-            except ValueError:
-                pass
-            try:
-                negative = value.startswith("-")
-                duration = parse_timedelta_from_iso_format(value[1:] if negative else value)
-                return -duration if negative else duration
-            except (ValueError, OverflowError):
-                pass
-            try:
-                return date.fromisoformat(value)
-            except ValueError:
-                pass
-            try:
-                return time_from_iso_format_compat(value)
-            except ValueError:
-                pass
+            if self._ISO_DATETIME_OR_DATE_PATTERN.match(value):
+                try:
+                    return datetime_from_iso_format_compat(value)
+                except ValueError:
+                    pass
+            elif self._CANONICAL_UUID_PATTERN.match(value):
+                try:
+                    return UUID(value)
+                except ValueError:
+                    pass
             return value
         raise ValueError(f"Unexpected additional value type {type(value)} during deserialization.")
 
