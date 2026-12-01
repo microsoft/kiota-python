@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import re
 import warnings
 from collections import defaultdict
 from collections.abc import Callable
@@ -259,6 +260,18 @@ class FormParseNode(ParseNode):
                     deserialize but the model doesn't support additional data"
                 )
 
+    # Untyped strings are only converted when they are exactly the canonical form of
+    # a type: an RFC 3339 date-time with offset, an RFC 3339 full-date or a hyphenated
+    # UUID. Anything else stays a string, so values such as "2024" or "19-2026" are
+    # not turned into times.
+    _DATETIME_PATTERN = re.compile(
+        r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})'
+    )
+    _DATE_PATTERN = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+    _UUID_PATTERN = re.compile(
+        r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+    )
+
     def try_get_anything(self, value: Any) -> Any:
         if isinstance(value, (int, float, bool)) or value is None:
             return value
@@ -268,26 +281,12 @@ class FormParseNode(ParseNode):
             return dict(map(lambda x: (x[0], self.try_get_anything(x[1])), value.items()))
         if isinstance(value, str):
             try:
-                datetime_obj = datetime_from_iso_format_compat(value)
-                return datetime_obj
-            except ValueError:
-                pass
-            try:
-                return UUID(value)
-            except ValueError:
-                pass
-            try:
-                negative = value.startswith("-")
-                duration = parse_timedelta_from_iso_format(value[1:] if negative else value)
-                return -duration if negative else duration
-            except (ValueError, OverflowError):
-                pass
-            try:
-                return date.fromisoformat(value)
-            except ValueError:
-                pass
-            try:
-                return time_from_iso_format_compat(value)
+                if self._DATETIME_PATTERN.fullmatch(value):
+                    return datetime_from_iso_format_compat(value)
+                if self._DATE_PATTERN.fullmatch(value):
+                    return date.fromisoformat(value)
+                if self._UUID_PATTERN.fullmatch(value):
+                    return UUID(value)
             except ValueError:
                 pass
             return value
