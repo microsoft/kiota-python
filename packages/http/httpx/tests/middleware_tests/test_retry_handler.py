@@ -1,10 +1,10 @@
-from email.utils import formatdate
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime, formatdate
 from time import time
 
-import httpx
 import pytest
 
-from kiota_http.middleware import middleware as middleware_module
+import httpx
 from kiota_http.middleware import (
     PARENT_SPAN_KEY,
     REQUEST_OPTIONS_KEY,
@@ -13,6 +13,8 @@ from kiota_http.middleware import (
     RetryHandler,
     UserAgentHandler,
 )
+from kiota_http.middleware import middleware as middleware_module
+from kiota_http.middleware import retry_handler as retry_handler_module
 from kiota_http.middleware.options import RetryHandlerOption
 
 BASE_URL = 'https://httpbin.org'
@@ -170,6 +172,36 @@ def test_get_retry_after_http_date():
 
     retry_handler = RetryHandler()
     assert retry_handler._get_retry_after(response) < 120
+
+
+@pytest.mark.parametrize("offset_minutes", [-420, 0, 330])
+@pytest.mark.parametrize("seconds", [-120, 120])
+@pytest.mark.parametrize("date_format", ["IMF-fixdate", "RFC850", "asctime"])
+def test_get_delay_time_http_dates_use_utc(monkeypatch, offset_minutes, seconds, date_format):
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    local_timezone = timezone(timedelta(minutes=offset_minutes))
+
+    class FixedDatetime(datetime):
+
+        @classmethod
+        def now(cls, tz=None):
+            if tz is None:
+                return now.astimezone(local_timezone).replace(tzinfo=None)
+            return now.astimezone(tz)
+
+    monkeypatch.setattr(retry_handler_module.datetime, "datetime", FixedDatetime)
+    deadline = now + timedelta(seconds=seconds)
+    headers = {
+        "IMF-fixdate": format_datetime(deadline, usegmt=True),
+        "RFC850": deadline.strftime("%A, %d-%b-%y %H:%M:%S GMT"),
+        "asctime": deadline.strftime("%a %b %d %H:%M:%S %Y"),
+    }
+    response = httpx.Response(SERVICE_UNAVAILABLE, headers={RETRY_AFTER: headers[date_format]})
+    delay = RetryHandler().get_delay_time(0, response)
+    if seconds > 0:
+        assert delay == seconds
+    else:
+        assert 0 <= delay < 10
 
 
 @pytest.mark.asyncio
