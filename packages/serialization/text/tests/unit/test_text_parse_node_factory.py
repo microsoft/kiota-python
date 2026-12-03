@@ -17,6 +17,12 @@ def test_get_root_parse_node(sample_text_string):
     assert isinstance(root, TextParseNode)
 
 
+def test_get_root_parse_node_strips_enclosing_quotes():
+    factory = TextParseNodeFactory()
+    root = factory.get_root_parse_node('text/plain', b'"Microsoft Graph"')
+    assert root.get_str_value() == 'Microsoft Graph'
+
+
 def test_get_root_parse_node_no_content_type(sample_text_string):
     with pytest.raises(Exception) as e_info:
         factory = TextParseNodeFactory()

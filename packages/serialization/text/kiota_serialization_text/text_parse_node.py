@@ -33,8 +33,11 @@ class TextParseNode(ParseNode):
     def __init__(self, text: str) -> None:
         """ Initializes a new instance of the TextParseNode class
         Args:
-            text (str):The text value to initialize the node with
+            text (str):The text value to initialize the node with. Enclosing double
+            quotes are removed.
         """
+        if isinstance(text, str) and len(text) >= 2 and text[0] == '"' and text[-1] == '"':
+            text = text[1:-1]
         self._text = text
 
     def get_str_value(self) -> Optional[str]:

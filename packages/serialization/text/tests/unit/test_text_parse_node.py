@@ -35,6 +35,34 @@ def test_get_str_value():
     assert result == "Diego Siciliani"
 
 
+@pytest.mark.parametrize(
+    "text, expected", [
+        ('"Diego Siciliani"', "Diego Siciliani"),
+        ('""', ""),
+        ('"', '"'),
+        ('say "hi"', 'say "hi"'),
+        ('"hi" there', '"hi" there'),
+    ]
+)
+def test_get_str_value_strips_enclosing_quotes(text, expected):
+    parse_node = TextParseNode(text)
+    assert parse_node.get_str_value() == expected
+
+
+def test_get_scalar_values_from_quoted_text():
+    assert TextParseNode('"1454"').get_int_value() == 1454
+    assert TextParseNode('"44.6"').get_float_value() == 44.6
+    assert TextParseNode('"true"').get_bool_value() is True
+    assert TextParseNode('"f58411c7-ae78-4d3c-bb0d-3f24d948de41"'
+                         ).get_uuid_value() == UUID("f58411c7-ae78-4d3c-bb0d-3f24d948de41")
+    assert TextParseNode('"2022-01-27T12:59:45+00:00"').get_datetime_value(
+    ) == datetime.fromisoformat("2022-01-27T12:59:45+00:00")
+    assert TextParseNode('"2015-04-20"').get_date_value() == date(2015, 4, 20)
+    assert TextParseNode('"12:59:45"').get_time_value() == time(12, 59, 45)
+    assert TextParseNode('"PT2H"').get_timedelta_value() == timedelta(hours=2)
+    assert TextParseNode('"dunhill"').get_enum_value(OfficeLocation) == OfficeLocation.Dunhill
+
+
 def test_get_int_value():
     parse_node = TextParseNode("1454")
     result = parse_node.get_int_value()
