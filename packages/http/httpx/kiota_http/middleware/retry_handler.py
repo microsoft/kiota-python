@@ -266,4 +266,6 @@ class RetryHandler(BaseMiddleware):
             retry_date = parsedate_to_datetime(retry_after)
         except ValueError:
             return None
+        if retry_date.tzinfo is None:
+            retry_date = retry_date.replace(tzinfo=datetime.timezone.utc)
         return max(0.0, (retry_date - datetime.datetime.now(retry_date.tzinfo)).total_seconds())
