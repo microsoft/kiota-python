@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.1](https://github.com/microsoft/kiota-python/compare/microsoft-kiota-abstractions-v1.19.0...microsoft-kiota-abstractions-v1.19.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **abstractions:** enumerate stored list values ([d4519ac](https://github.com/microsoft/kiota-python/commit/d4519ac93da838551670dff2d73de438e2674f45))
+* **abstractions:** enumerate stored list values ([6fed47b](https://github.com/microsoft/kiota-python/commit/6fed47baa7aa5e74d24e01b1b503ab959e17ce30))
+* **abstractions:** preserve empty string header values ([044ca4c](https://github.com/microsoft/kiota-python/commit/044ca4c44c572d8d87f9d9b749df55c8197f114c))
+* **abstractions:** serialize timedelta path and query parameters as ISO 8601 durations ([d26d813](https://github.com/microsoft/kiota-python/commit/d26d8134f96568b745236667de2ac85ec324cdd6))
+* **abstractions:** serialize timedelta path and query parameters as ISO 8601 durations ([cc56c11](https://github.com/microsoft/kiota-python/commit/cc56c113e0f8b882679748212aa69e657d83be7c)), closes [#924](https://github.com/microsoft/kiota-python/issues/924)
+* **abstractions:** tolerate subscribers removed during notification ([32fd503](https://github.com/microsoft/kiota-python/commit/32fd503f21c91cc4cd1dd6b7ca3f5291b73dbf19))
+* **abstractions:** tolerate subscribers removed during notification ([c1664bf](https://github.com/microsoft/kiota-python/commit/c1664bf6c55001ec5a376d2d7d0ba8a249465702))
+* **abstractions:** trim registry media types before lookup ([3ce8f87](https://github.com/microsoft/kiota-python/commit/3ce8f879012f4c022a8a7b485588fd7d67ae1c17))
+* **abstractions:** trim registry media types before lookup ([0627c5c](https://github.com/microsoft/kiota-python/commit/0627c5c068f90839ab6a0eb58d8d90240e996776))
+
 ## [1.19.0](https://github.com/microsoft/kiota-python/compare/microsoft-kiota-abstractions-v1.18.0...microsoft-kiota-abstractions-v1.19.0) (2026-11-26)
 
 
