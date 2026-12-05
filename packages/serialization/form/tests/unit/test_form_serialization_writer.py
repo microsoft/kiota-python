@@ -507,3 +507,11 @@ def test_write_keyless_composed_object_value_writes_its_fields():
     writer = FormSerializationWriter()
     writer.write_object_value(None, _AddressWrapper())
     assert writer.get_serialized_content() == b"city=Paris+%26+Co&zip=75001"
+
+
+def test_writer_is_usable_after_rejecting_nested_object():
+    writer = FormSerializationWriter()
+    with pytest.raises(Exception, match="Form serialization does not support nested objects."):
+        writer.write_object_value("person", _Person())
+    writer.write_object_value("address", _Address())
+    assert writer.get_serialized_content() == b"address=city=Paris+%26+Co&zip=75001"
