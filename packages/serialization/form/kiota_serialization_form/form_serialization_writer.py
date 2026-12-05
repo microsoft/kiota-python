@@ -196,6 +196,7 @@ class FormSerializationWriter(SerializationWriter):
             raise Exception("Form serialization does not support nested objects.")
         self.depth += 1
         temp_writer = self._create_new_writer()
+        temp_writer.depth = self.depth
 
         if value is not None:
             self._serialize_value(temp_writer, value)

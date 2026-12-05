@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from uuid import UUID
 from urllib.parse import parse_qs, unquote_plus
 import pytest
+from kiota_abstractions.serialization import Parsable
 
 from datetime import datetime, timedelta, date, time
 from kiota_serialization_form.form_parse_node import FormParseNode
@@ -446,3 +447,30 @@ def test_zero_timedelta_entity_round_trip():
     parse_node = FormParseNode(content.decode("utf-8"))
     deserialized = parse_node.get_object_value(TestEntity)
     assert deserialized.work_duration == timedelta(0)
+
+
+class _Address(Parsable):
+
+    def get_field_deserializers(self):
+        return {}
+
+    def serialize(self, writer):
+        writer.write_str_value("city", "Paris & Co")
+        writer.write_str_value("zip", "75001")
+
+
+class _Person(Parsable):
+
+    def get_field_deserializers(self):
+        return {}
+
+    def serialize(self, writer):
+        writer.write_str_value("name", "bob")
+        writer.write_object_value("address", _Address())
+
+
+@pytest.mark.parametrize("key", [None, "person"])
+def test_write_nested_object_value_raises(key):
+    writer = FormSerializationWriter()
+    with pytest.raises(Exception, match="Form serialization does not support nested objects."):
+        writer.write_object_value(key, _Person())
