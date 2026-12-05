@@ -459,6 +459,27 @@ class _Address(Parsable):
         writer.write_str_value("zip", "75001")
 
 
+class _PersonWithoutAddress(Parsable):
+
+    def get_field_deserializers(self):
+        return {}
+
+    def serialize(self, writer):
+        writer.write_str_value("name", "bob")
+        writer.write_object_value("address", None)
+        writer.write_str_value("role", "admin")
+
+
+class _AddressWrapper(Parsable):
+
+    def get_field_deserializers(self):
+        return {}
+
+    def serialize(self, writer):
+        # Union and intersection wrappers write their member without a key.
+        writer.write_object_value(None, _Address())
+
+
 class _Person(Parsable):
 
     def get_field_deserializers(self):
@@ -474,3 +495,15 @@ def test_write_nested_object_value_raises(key):
     writer = FormSerializationWriter()
     with pytest.raises(Exception, match="Form serialization does not support nested objects."):
         writer.write_object_value(key, _Person())
+
+
+def test_write_unset_nested_object_value_writes_empty_field():
+    writer = FormSerializationWriter()
+    writer.write_object_value(None, _PersonWithoutAddress())
+    assert writer.get_serialized_content() == b"name=bob&address=&role=admin"
+
+
+def test_write_keyless_composed_object_value_writes_its_fields():
+    writer = FormSerializationWriter()
+    writer.write_object_value(None, _AddressWrapper())
+    assert writer.get_serialized_content() == b"city=Paris+%26+Co&zip=75001"

@@ -192,7 +192,10 @@ class FormSerializationWriter(SerializationWriter):
             additional_values_to_merge (tuple[Parsable]): The additional values to merge to the
             main value when serializing an intersection wrapper.
         """
-        if self.depth > 0:
+        # A keyless call (union/intersection composition) writes at the current level, and an
+        # unset property writes an empty field, so neither creates a nested object.
+        has_value = value is not None or any(v is not None for v in additional_values_to_merge)
+        if self.depth > 0 and key and has_value:
             raise Exception("Form serialization does not support nested objects.")
         self.depth += 1
         temp_writer = self._create_new_writer()
