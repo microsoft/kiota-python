@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from uuid import UUID
 from urllib.parse import parse_qs, unquote_plus
 import pytest
+from kiota_abstractions.serialization import Parsable
 
 from datetime import datetime, timedelta, date, time
 from kiota_serialization_form.form_parse_node import FormParseNode
@@ -446,3 +447,71 @@ def test_zero_timedelta_entity_round_trip():
     parse_node = FormParseNode(content.decode("utf-8"))
     deserialized = parse_node.get_object_value(TestEntity)
     assert deserialized.work_duration == timedelta(0)
+
+
+class _Address(Parsable):
+
+    def get_field_deserializers(self):
+        return {}
+
+    def serialize(self, writer):
+        writer.write_str_value("city", "Paris & Co")
+        writer.write_str_value("zip", "75001")
+
+
+class _PersonWithoutAddress(Parsable):
+
+    def get_field_deserializers(self):
+        return {}
+
+    def serialize(self, writer):
+        writer.write_str_value("name", "bob")
+        writer.write_object_value("address", None)
+        writer.write_str_value("role", "admin")
+
+
+class _AddressWrapper(Parsable):
+
+    def get_field_deserializers(self):
+        return {}
+
+    def serialize(self, writer):
+        # Union and intersection wrappers write their member without a key.
+        writer.write_object_value(None, _Address())
+
+
+class _Person(Parsable):
+
+    def get_field_deserializers(self):
+        return {}
+
+    def serialize(self, writer):
+        writer.write_str_value("name", "bob")
+        writer.write_object_value("address", _Address())
+
+
+@pytest.mark.parametrize("key", [None, "person"])
+def test_write_nested_object_value_raises(key):
+    writer = FormSerializationWriter()
+    with pytest.raises(Exception, match="Form serialization does not support nested objects."):
+        writer.write_object_value(key, _Person())
+
+
+def test_write_unset_nested_object_value_writes_empty_field():
+    writer = FormSerializationWriter()
+    writer.write_object_value(None, _PersonWithoutAddress())
+    assert writer.get_serialized_content() == b"name=bob&address=&role=admin"
+
+
+def test_write_keyless_composed_object_value_writes_its_fields():
+    writer = FormSerializationWriter()
+    writer.write_object_value(None, _AddressWrapper())
+    assert writer.get_serialized_content() == b"city=Paris+%26+Co&zip=75001"
+
+
+def test_writer_is_usable_after_rejecting_nested_object():
+    writer = FormSerializationWriter()
+    with pytest.raises(Exception, match="Form serialization does not support nested objects."):
+        writer.write_object_value("person", _Person())
+    writer.write_object_value("address", _Address())
+    assert writer.get_serialized_content() == b"address=city=Paris+%26+Co&zip=75001"
