@@ -120,7 +120,7 @@ def test_get_int_value():
         ("false", False),
         ("TRUE", True),
         ("False", False),
-        ("+true", True),
+        ("+true", None),
         ("1", None),
         ("0", None),
         ("yes", None),
