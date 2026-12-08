@@ -8,6 +8,10 @@ from urllib.parse import unquote
 import httpx
 import pytest
 from kiota_abstractions.api_error import APIError
+from kiota_abstractions.authentication import (
+    AllowedHostsValidator,
+    BaseBearerTokenAuthenticationProvider,
+)
 from kiota_abstractions.method import Method
 from kiota_abstractions.native_response_handler import NativeResponseHandler
 from kiota_abstractions.request_information import RequestInformation
@@ -642,6 +646,21 @@ async def test_convert_to_native_async(request_adapter, request_info):
     request_info.content = bytes("hello world", "utf_8")
     req = await request_adapter.convert_to_native_async(request_info)
     assert isinstance(req, httpx.Request)
+
+
+@pytest.mark.asyncio
+async def test_convert_to_native_async_expands_base_url():
+    token_provider = Mock()
+    token_provider.get_authorization_token = AsyncMock(return_value="token")
+    token_provider.get_allowed_hosts_validator.return_value = AllowedHostsValidator(
+        ["graph.microsoft.com"]
+    )
+    adapter = HttpxRequestAdapter(BaseBearerTokenAuthenticationProvider(token_provider))
+    adapter.base_url = BASE_URL
+    request_info = RequestInformation(Method.GET, "{+baseurl}/users")
+    req = await adapter.convert_to_native_async(request_info)
+    assert str(req.url) == f"{BASE_URL}/users"
+    assert req.headers["Authorization"] == "Bearer token"
 
 
 @pytest.mark.asyncio

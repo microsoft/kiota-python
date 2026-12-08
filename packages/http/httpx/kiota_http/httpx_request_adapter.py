@@ -764,6 +764,7 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
                 parent_span.record_exception(exc)
                 raise exc
 
+            self.set_base_url_for_request_information(request_info)
             await self._authentication_provider.authenticate_request(request_info)
 
             request = self.get_request_from_request_information(
