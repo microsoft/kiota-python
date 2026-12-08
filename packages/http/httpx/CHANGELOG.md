@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.1](https://github.com/microsoft/kiota-python/compare/microsoft-kiota-http-v1.19.0...microsoft-kiota-http-v1.19.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* close discarded responses on redirect errors ([ee58dcf](https://github.com/microsoft/kiota-python/commit/ee58dcfcf10fdc65dfde5f598236220aaef4c86d))
+* close discarded responses on redirect errors ([869f830](https://github.com/microsoft/kiota-python/commit/869f830b009d9431a036974da289739446e4b584))
+* **http:** handle the date and time type names generated code passes to send_primitive_async ([a5d415d](https://github.com/microsoft/kiota-python/commit/a5d415de30853c177c74ba1b3186a36512951151))
+* **http:** handle the date and time type names generated code passes to send_primitive_async ([1d975b8](https://github.com/microsoft/kiota-python/commit/1d975b8dedcc78e79a779634f720614576f6e57b))
+* **http:** interpret asctime retry dates as UTC ([5f084a5](https://github.com/microsoft/kiota-python/commit/5f084a59bb41cf716ebd7d69f547f2ef64aa81a0))
+* **http:** interpret asctime retry dates as UTC ([f78f39a](https://github.com/microsoft/kiota-python/commit/f78f39a3153d33ec92589cb7575549cb62514247))
+* **http:** reject a negative max_redirect in the option setter ([bf94245](https://github.com/microsoft/kiota-python/commit/bf94245969a81ab1ab96af576b191270e0be8b0c))
+* **http:** return None from send_primitive_async for a null body ([dd84a58](https://github.com/microsoft/kiota-python/commit/dd84a581c69d4210f6b76278e541c6622c94309a))
+* **http:** return None from send_primitive_async for a null body ([1601799](https://github.com/microsoft/kiota-python/commit/1601799e0e8ad73c18bf79fda786001bba404fc0)), closes [#952](https://github.com/microsoft/kiota-python/issues/952)
+* **http:** set the base url in convert_to_native_async ([df9f6ee](https://github.com/microsoft/kiota-python/commit/df9f6ee77618f25c0358f970e9aba2c20e1aae83))
+* **http:** set the base url in convert_to_native_async ([6d38919](https://github.com/microsoft/kiota-python/commit/6d389194483d5eebfd57eb8cbc6a2558fb41a4d9))
+* **http:** strip the trailing slash from the base url ([9c96d29](https://github.com/microsoft/kiota-python/commit/9c96d2940ce2f9aff72a8962696fa7ef970e4dca))
+* **http:** strip the trailing slash from the base url ([c2e3b87](https://github.com/microsoft/kiota-python/commit/c2e3b87dc4e39d24fef3ffc69c5add0df226b3de))
+
 ## [1.19.0](https://github.com/microsoft/kiota-python/compare/microsoft-kiota-http-v1.18.0...microsoft-kiota-http-v1.19.0) (2026-11-26)
 
 
