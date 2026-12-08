@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.1](https://github.com/microsoft/kiota-python/compare/microsoft-kiota-serialization-json-v1.19.0...microsoft-kiota-serialization-json-v1.19.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **abstractions:** trim registry media types before lookup ([3ce8f87](https://github.com/microsoft/kiota-python/commit/3ce8f879012f4c022a8a7b485588fd7d67ae1c17))
+* **abstractions:** trim registry media types before lookup ([0627c5c](https://github.com/microsoft/kiota-python/commit/0627c5c068f90839ab6a0eb58d8d90240e996776))
+* **json:** reject booleans in numeric getters ([9ee867e](https://github.com/microsoft/kiota-python/commit/9ee867e102e77c036218bbe22b869c2b5f7500c1))
+* **json:** reject booleans in numeric getters ([38a0ca7](https://github.com/microsoft/kiota-python/commit/38a0ca7b2f98df9845d1f390f48d4a91ed89162e))
+
 ## [1.19.0](https://github.com/microsoft/kiota-python/compare/microsoft-kiota-serialization-json-v1.18.0...microsoft-kiota-serialization-json-v1.19.0) (2026-11-26)
 
 
