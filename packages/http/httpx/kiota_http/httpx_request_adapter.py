@@ -376,30 +376,33 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
                                       bytes]] = None
                 if response_type == "str":
                     value = root_node.get_str_value()
-                if response_type == "int":
+                elif response_type == "int":
                     value = root_node.get_int_value()
-                if response_type == "float":
+                elif response_type == "float":
                     value = root_node.get_float_value()
-                if response_type == "bool":
+                elif response_type == "bool":
                     value = root_node.get_bool_value()
                 # generated request builders pass "datetime.datetime", "datetime.date", etc.
-                if response_type in ("datetime", "datetime.datetime"):
+                elif response_type in ("datetime", "datetime.datetime"):
                     value = root_node.get_datetime_value()
-                if response_type == "datetime.date":
+                elif response_type == "datetime.date":
                     value = root_node.get_date_value()
-                if response_type == "datetime.time":
+                elif response_type == "datetime.time":
                     value = root_node.get_time_value()
-                if response_type == "datetime.timedelta":
+                elif response_type == "datetime.timedelta":
                     value = root_node.get_timedelta_value()
+                else:
+                    exc = TypeError(
+                        f"Error handling the response, unexpected type {response_type!r}"
+                    )
+                    parent_span.record_exception(exc)
+                    raise exc
+                # A null body is a valid response for a supported type
                 if value is not None:
                     parent_span.set_attribute(DESERIALIZED_MODEL_NAME_KEY, value.__class__.__name__)
-                    return value  # type: ignore
+                return value  # type: ignore
             finally:
                 _deserialized_span.end()
-
-            exc = TypeError(f"Error handling the response, unexpected type {response_type!r}")
-            parent_span.record_exception(exc)
-            raise exc
 
         finally:
             parent_span.end()

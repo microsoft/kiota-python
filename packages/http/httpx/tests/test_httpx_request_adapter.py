@@ -610,6 +610,36 @@ async def test_send_primitive_async_date_and_time_types(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "response_type, getter", [
+        ("str", "get_str_value"), ("int", "get_int_value"), ("float", "get_float_value"),
+        ("bool", "get_bool_value"), ("datetime.date", "get_date_value")
+    ]
+)
+async def test_send_primitive_async_null_value_returns_none(
+    request_adapter, request_info, sample_headers, response_type, getter
+):
+    # A JSON body of null parses to no value for every supported type
+    root_node = Mock(spec=ParseNode)
+    getattr(root_node, getter).return_value = None
+    response = httpx.Response(200, content=b"null", headers=sample_headers)
+    request_adapter.get_http_response_message = AsyncMock(return_value=response)
+    request_adapter.get_root_parse_node = AsyncMock(return_value=root_node)
+    assert await request_adapter.send_primitive_async(request_info, response_type, {}) is None
+    getattr(root_node, getter).assert_called_once_with()
+
+
+@pytest.mark.asyncio
+async def test_send_primitive_async_unknown_type_raises(
+    request_adapter, request_info, mock_primitive_response, mock_primitive
+):
+    request_adapter.get_http_response_message = AsyncMock(return_value=mock_primitive_response)
+    request_adapter.get_root_parse_node = AsyncMock(return_value=mock_primitive)
+    with pytest.raises(TypeError, match="unexpected type 'decimal'"):
+        await request_adapter.send_primitive_async(request_info, "decimal", {})
+
+
+@pytest.mark.asyncio
 async def test_send_primitive_async_no_content_returns_null(
     request_adapter, request_info, mock_primitive_response_with_no_content, mock_primitive
 ):
