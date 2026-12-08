@@ -312,7 +312,11 @@ class FormParseNode(ParseNode):
     @staticmethod
     def _get_bool_value(value: str) -> Optional[bool]:
         if value and value != "null":
-            return value.lower() == "true"
+            normalized = value.lower()
+            if normalized == "true":
+                return True
+            if normalized == "false":
+                return False
         return None
 
     @staticmethod

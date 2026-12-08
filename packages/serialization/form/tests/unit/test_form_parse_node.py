@@ -114,10 +114,31 @@ def test_get_int_value():
     assert result == 1454
 
 
-def test_get_bool_value():
-    parse_node = FormParseNode("false")
+@pytest.mark.parametrize(
+    "value, expected", [
+        ("true", True),
+        ("false", False),
+        ("TRUE", True),
+        ("False", False),
+        ("+true", None),
+        ("1", None),
+        ("0", None),
+        ("yes", None),
+        ("invalid", None),
+        ("null", None),
+        ("", None),
+    ]
+)
+def test_get_bool_value(value, expected):
+    parse_node = FormParseNode(value)
     result = parse_node.get_bool_value()
-    assert result is False
+    assert result is expected
+
+
+def test_get_collection_of_boolean_values_with_invalid_entries():
+    parse_node = FormParseNode("flags=true&flags=yes&flags=false&flags=1")
+    flags_node = parse_node.get_child_node("flags")
+    assert flags_node.get_collection_of_primitive_values(bool) == [True, None, False, None]
 
 
 def test_get_float_value():
