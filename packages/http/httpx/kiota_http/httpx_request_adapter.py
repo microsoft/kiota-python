@@ -109,9 +109,10 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
         Returns:
             str: The base url
         """
-        return self._base_url or str(
+        base_url = self._base_url or str(
             self._http_client.base_url
         ) if self._http_client.base_url is not None else ""
+        return base_url.rstrip("/")
 
     @base_url.setter
     def base_url(self, value: str) -> None:

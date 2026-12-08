@@ -186,6 +186,19 @@ def test_set_base_url(auth_provider):
     assert request_adapter.base_url == BASE_URL
 
 
+def test_base_url_trailing_slash_is_removed(auth_provider):
+    # httpx adds a trailing slash to a base url that has a path
+    http_client = httpx.AsyncClient(base_url="https://example.com/v1")
+    request_adapter = HttpxRequestAdapter(auth_provider, http_client=http_client)
+    request_info = RequestInformation(Method.GET, "{+baseurl}/users")
+    request_adapter.set_base_url_for_request_information(request_info)
+    assert request_info.url == "https://example.com/v1/users"
+
+    request_adapter.base_url = "https://example.com/v2/"
+    request_adapter.set_base_url_for_request_information(request_info)
+    assert request_info.url == "https://example.com/v2/users"
+
+
 def test_get_serialization_writer_factory(request_adapter):
     assert isinstance(
         request_adapter.get_serialization_writer_factory(),
