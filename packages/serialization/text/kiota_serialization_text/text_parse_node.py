@@ -61,7 +61,12 @@ class TextParseNode(ParseNode):
             bool: The boolean value of the node
         """
         if self._text:
-            return self._text.strip().lower() == "true"
+            normalized = self._text.strip().lower()
+            if normalized == "true":
+                return True
+            if normalized == "false":
+                return False
+            raise ValueError(f"Invalid boolean value: {self._text!r}")
         return None
 
     def get_int_value(self) -> Optional[int]:
