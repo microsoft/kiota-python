@@ -44,3 +44,11 @@ def test_get_valid_content_type():
     factory = JsonParseNodeFactory()
     content_type = factory.get_valid_content_type()
     assert content_type == 'application/json'
+
+
+def test_get_root_parse_node_ignores_utf8_bom(sample_json_string):
+    factory = JsonParseNodeFactory()
+    content = b'\xef\xbb\xbf' + sample_json_string.encode('utf-8')
+    root = factory.get_root_parse_node('application/json', content)
+    assert isinstance(root, JsonParseNode)
+    assert root._json_node == json.loads(sample_json_string)
