@@ -46,3 +46,10 @@ def test_get_valid_content_type():
     factory = FormParseNodeFactory()
     content_type = factory.get_valid_content_type()
     assert content_type == FORM_CONTENT_TYPE
+
+
+def test_get_root_parse_node_ignores_utf8_bom(sample_form_string):
+    factory = FormParseNodeFactory()
+    content = b'\xef\xbb\xbf' + sample_form_string.encode('utf-8')
+    root = factory.get_root_parse_node(FORM_CONTENT_TYPE, content)
+    assert root.get_child_node("name").get_str_value() == "Tesla"
