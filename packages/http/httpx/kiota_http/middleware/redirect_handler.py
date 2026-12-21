@@ -181,8 +181,13 @@ class RedirectHandler(BaseMiddleware):
         options.scrub_sensitive_headers(new_request, request.url)
         new_request.headers.pop(RETRY_ATTEMPT, None)
 
-        # Update the Host header if not same origin
         if not self._same_origin(url, request.url):
+            # Read optional authentication metadata without requiring a newer abstractions import.
+            authentication_headers = new_request_options.get(
+                "com.microsoft.kiota.authentication.headers"
+            )
+            for header_name in getattr(authentication_headers, "header_names", ()):
+                new_request.headers.pop(header_name, None)
             new_request.headers["Host"] = url.netloc.decode("ascii")
 
         # Handle 303 See Other and other method changes
