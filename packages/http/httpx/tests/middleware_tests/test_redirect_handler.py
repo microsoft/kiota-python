@@ -55,7 +55,7 @@ async def test_api_key_headers_respect_redirect_origin(locations, expected_key_p
         request = RequestInformation(Method.GET)
         request.url = BASE_URL
         request.headers.add("X-Request-Id", "request-id")
-        await adapter.send_no_response_content_async(request, None)
+        assert await adapter.send_no_response_content_async(request, None) is None
 
     assert [str(request.url) for request in requests] == [BASE_URL, *locations]
     assert ["X-Custom-Credential" in request.headers for request in requests] == expected_key_presence
