@@ -39,6 +39,7 @@ BASE_URL = "https://graph.microsoft.com"
 @pytest.mark.parametrize("status, header, claims", [
     (200, None, ""),
     (401, None, ""),
+    (401, 'Bearer claims="challenge"', ""),
     (401, 'Bearer claims="challenge"', "previous-claims"),
     (401, "Basic realm=test", ""),
     (401, "Bearer", ""),
@@ -61,7 +62,11 @@ async def test_cae_span_ends_without_retry(
 async def test_cae_span_ends_after_retry(
     error_type, request_adapter, request_info, span_exporter
 ):
-    response = httpx.Response(401, headers={"WWW-Authenticate": 'Bearer claims="challenge"'})
+    request_info.url = "https://example.test/initial"
+    response = httpx.Response(
+        401, headers={"WWW-Authenticate": 'Bearer claims="challenge"'},
+        request=httpx.Request("GET", "https://example.test/final"),
+    )
     retried_response = httpx.Response(200)
     error = error_type("retry interrupted") if error_type else None
 
@@ -729,6 +734,7 @@ async def test_observability(
 async def test_retries_on_cae_failure(
     request_adapter, request_info_mock, mock_cae_failure_response, mock_otel_span, span_exporter
 ):
+    mock_cae_failure_response.request = httpx.Request("GET", "https://example.com")
     request_adapter._http_client.send = AsyncMock(return_value=mock_cae_failure_response)
     request_adapter._authentication_provider.authenticate_request = AsyncMock()
     resp = await request_adapter.get_http_response_message(request_info_mock, mock_otel_span)

@@ -16,6 +16,7 @@ from kiota_http.middleware import (
     RetryHandler,
     UrlReplaceHandler,
 )
+from kiota_http.middleware.async_kiota_transport import RESPONSE_REQUEST_URL_KEY
 from kiota_http.middleware.options import (
     BodyInspectionHandlerOption,
     HeadersInspectionHandlerOption,
@@ -33,6 +34,23 @@ def test_create_with_default_middleware():
 
     assert isinstance(client, httpx.AsyncClient)
     assert isinstance(client._transport, AsyncKiotaTransport)
+
+
+@pytest.mark.asyncio
+async def test_default_middleware_preserves_final_request_url_on_unauthorized_response():
+    def handle(request):
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"Location": "/sign-in"})
+        return httpx.Response(401)
+
+    raw_client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    async with KiotaClientFactory.create_with_default_middleware(raw_client) as client:
+        response = await client.get("https://example.test/start")
+
+    assert response.status_code == 401
+    assert response.extensions[RESPONSE_REQUEST_URL_KEY] == httpx.URL(
+        "https://example.test/sign-in"
+    )
 
 
 def test_create_with_default_middleware_custom_client():

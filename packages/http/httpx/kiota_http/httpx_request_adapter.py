@@ -46,6 +46,7 @@ from kiota_http.middleware.parameters_name_decoding_handler import ParametersNam
 from ._version import VERSION
 from .kiota_client_factory import KiotaClientFactory
 from .middleware import REQUEST_OPTIONS_KEY, ParametersNameDecodingHandler
+from .middleware.async_kiota_transport import RESPONSE_REQUEST_URL_KEY
 from .middleware.options import ParametersNameDecodingHandlerOption, ResponseHandlerOption
 from .observability_options import ObservabilityOptions
 
@@ -678,6 +679,7 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
                 resp.status_code == 401
                 and not claims  # previous claims exist. Means request has already been retried
                 and resp.headers.get(self.RESPONSE_AUTH_HEADER)
+                and self._is_same_origin_response(resp, request_info)
             ):
                 auth_header_value = resp.headers.get(self.RESPONSE_AUTH_HEADER)
                 if auth_header_value.casefold().startswith(
@@ -696,6 +698,22 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
             return resp
         finally:
             parent_span.end()
+
+    @staticmethod
+    def _is_same_origin_response(resp: httpx.Response, request_info: RequestInformation) -> bool:
+        try:
+            response_url = (
+                resp.extensions[RESPONSE_REQUEST_URL_KEY]
+                if RESPONSE_REQUEST_URL_KEY in resp.extensions else resp.request.url
+            )
+            request_url = httpx.URL(request_info.url)
+        except (RuntimeError, ValueError, httpx.InvalidURL):
+            return False
+        return (
+            isinstance(response_url, httpx.URL) and request_url.scheme in ("http", "https")
+            and bool(request_url.host) and (request_url.scheme, request_url.host, request_url.port)
+            == (response_url.scheme, response_url.host, response_url.port)
+        )
 
     def get_response_handler(self, request_info: RequestInformation) -> Any:
         response_handler_option = request_info.request_options.get(ResponseHandlerOption.get_key())

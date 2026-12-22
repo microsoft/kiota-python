@@ -43,7 +43,9 @@ class MiddlewarePipeline():
             if options and (req_parent_span := options.get("parent_span", None)):
                 request.extensions[PARENT_SPAN_KEY] = req_parent_span
             request.extensions.pop(REQUEST_OPTIONS_KEY, None)
-        return await self._transport.handle_async_request(request)
+        response = await self._transport.handle_async_request(request)
+        response.request = request
+        return response
 
 
 class BaseMiddleware():
