@@ -10,8 +10,8 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from ..headers_collection import HeadersCollection
 from ..request_information import RequestInformation
-
 from .allowed_hosts_validator import AllowedHostsValidator
+from .authentication_header_option import AuthenticationHeaderOption
 from .authentication_provider import AuthenticationProvider
 
 
@@ -71,6 +71,13 @@ class ApiKeyAuthenticationProvider(AuthenticationProvider):
         if not self.allowed_hosts_validator.is_url_host_valid(request.url):
             return
 
+        parsed_url = urlparse(request.url)
+        if parsed_url.scheme != "https" and not (
+            parsed_url.scheme == "http"
+            and parsed_url.hostname in {"localhost", "::1", "127.0.0.1"}
+        ):
+            raise ValueError("API key authentication requires HTTPS")
+
         if self.key_location == KeyLocation.QueryParameter:
             url_parts = list(urlparse(request.url))
             query = dict(parse_qsl(url_parts[4], keep_blank_values=True))
@@ -81,3 +88,8 @@ class ApiKeyAuthenticationProvider(AuthenticationProvider):
             if request.headers is None:
                 request.headers = HeadersCollection()
             request.headers.add(self.parameter_name, self.api_key)
+            option = request.request_options.get(AuthenticationHeaderOption.get_key())
+            if isinstance(option, AuthenticationHeaderOption):
+                option.header_names.add(self.parameter_name.lower())
+            else:
+                request.add_request_options([AuthenticationHeaderOption({self.parameter_name})])
