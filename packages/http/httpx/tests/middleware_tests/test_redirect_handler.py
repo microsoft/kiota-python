@@ -25,6 +25,10 @@ PERMANENT_REDIRECT = 308
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("scrub_sensitive_headers", [
+    None,
+    lambda request, original_url: None,
+], ids=["default-scrubber", "custom-scrubber"])
 @pytest.mark.parametrize("locations, expected_key_presence", [
     ([f"{BASE_URL}/next"], [True, True]),
     (["https://other.example.com/next"], [True, False]),
@@ -33,7 +37,9 @@ PERMANENT_REDIRECT = 308
     ([f"{BASE_URL}/next", "https://other.example.com/next", BASE_URL],
      [True, True, False, False]),
 ])
-async def test_api_key_headers_respect_redirect_origin(locations, expected_key_presence):
+async def test_api_key_headers_respect_redirect_origin(
+    locations, expected_key_presence, scrub_sensitive_headers
+):
     requests = []
 
     def request_handler(request):
@@ -45,7 +51,10 @@ async def test_api_key_headers_respect_redirect_origin(locations, expected_key_p
     provider = ApiKeyAuthenticationProvider(
         KeyLocation.Header, "test_key_string", "X-Custom-Credential", ["example.com"]
     )
-    options = RedirectHandlerOption(allow_redirect_on_scheme_change=True)
+    options = RedirectHandlerOption(
+        allow_redirect_on_scheme_change=True,
+        scrub_sensitive_headers=scrub_sensitive_headers,
+    )
     client = KiotaClientFactory.create_with_default_middleware(
         httpx.AsyncClient(transport=httpx.MockTransport(request_handler)),
         {RedirectHandlerOption.get_key(): options},
@@ -55,10 +64,16 @@ async def test_api_key_headers_respect_redirect_origin(locations, expected_key_p
         request = RequestInformation(Method.GET)
         request.url = BASE_URL
         request.headers.add("X-Request-Id", "request-id")
+        request.headers.add(AUTHORIZATION_HEADER, "Bearer test-token")
+        request.headers.add("Cookie", "session=test-session")
         assert await adapter.send_no_response_content_async(request, None) is None
 
+    if scrub_sensitive_headers is not None:
+        expected_key_presence = [True] * len(requests)
     assert [str(request.url) for request in requests] == [BASE_URL, *locations]
     assert ["X-Custom-Credential" in request.headers for request in requests] == expected_key_presence
+    assert [AUTHORIZATION_HEADER in request.headers for request in requests] == expected_key_presence
+    assert ["Cookie" in request.headers for request in requests] == expected_key_presence
     assert requests[0].headers["X-Custom-Credential"] == "test_key_string"
     assert all(request.headers["X-Request-Id"] == "request-id" for request in requests)
 
