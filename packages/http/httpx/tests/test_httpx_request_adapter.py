@@ -220,6 +220,31 @@ def test_template_separator_does_not_change_base_url(request_adapter, template):
     assert request_adapter.base_url == "https://example.com/v2/"
 
 
+def test_shared_parameters_keep_each_requests_separator(request_adapter):
+    request_adapter.base_url = "https://example.com/v2/"
+    shared = {"id": "123"}
+    users = RequestInformation(Method.GET, "{+baseurl}/users/{id}", shared)
+    groups = RequestInformation(Method.GET, "{+baseurl}groups/{id}", shared)
+
+    request_adapter.set_base_url_for_request_information(users)
+    request_adapter.set_base_url_for_request_information(groups)
+
+    assert users.url == "https://example.com/v2/users/123"
+    assert groups.url == "https://example.com/v2/groups/123"
+    assert shared == {"id": "123"}
+
+
+@pytest.mark.parametrize("template, parameters", [
+    ("{+baseurl}{/tenant}users", {}),
+    ("{+baseurl}{+path}", {"path": "/users"}),
+])
+def test_expanded_path_determines_separator(request_adapter, template, parameters):
+    request_adapter.base_url = "https://example.com/v2/"
+    request = RequestInformation(Method.GET, template, parameters)
+    request_adapter.set_base_url_for_request_information(request)
+    assert request.url == "https://example.com/v2/users"
+
+
 def test_get_serialization_writer_factory(request_adapter):
     assert isinstance(
         request_adapter.get_serialization_writer_factory(),

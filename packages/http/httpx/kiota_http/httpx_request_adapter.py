@@ -705,11 +705,16 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
 
     def set_base_url_for_request_information(self, request_info: RequestInformation) -> None:
         base_url = self.base_url
-        # A literal slash or a URI template path expansion supplies its own separator.
+        # Builders can share their path parameters across requests.
+        request_info.path_parameters = {**request_info.path_parameters, "baseurl": base_url}
         template = request_info.url_template or ""
-        if template.startswith(("{+baseurl}/", "{+baseurl}{/")):
-            base_url = base_url.rstrip("/")
-        request_info.path_parameters["baseurl"] = base_url
+        if not base_url.endswith("/"):
+            return
+        # Only expand dynamic suffixes here. Optional path expressions may be empty.
+        if template.startswith("{+baseurl}/") or (
+            template.startswith("{+baseurl}{") and str(request_info.url).startswith(base_url + "/")
+        ):
+            request_info.path_parameters["baseurl"] = base_url.rstrip("/")
 
     def get_request_from_request_information(
         self,
