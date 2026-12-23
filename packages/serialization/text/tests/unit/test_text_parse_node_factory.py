@@ -68,3 +68,10 @@ def test_empty_bytes_round_trip():
     factory = TextParseNodeFactory()
     node = factory.get_root_parse_node('text/plain', content)
     assert node.get_bytes_value() == b''
+
+
+def test_get_root_parse_node_ignores_utf8_bom():
+    factory = TextParseNodeFactory()
+    node = factory.get_root_parse_node('text/plain', b'\xef\xbb\xbf42')
+    assert node.get_str_value() == '42'
+    assert node.get_int_value() == 42

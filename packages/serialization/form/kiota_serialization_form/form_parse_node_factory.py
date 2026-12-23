@@ -31,5 +31,5 @@ class FormParseNodeFactory(ParseNodeFactory):
         if not content:
             raise TypeError("Content cannot be null")
 
-        content_as_str = content.decode('utf-8')
+        content_as_str = content.decode('utf-8-sig')
         return FormParseNode(content_as_str)
