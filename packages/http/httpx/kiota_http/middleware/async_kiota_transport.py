@@ -17,7 +17,7 @@ class AsyncKiotaTransport(httpx.AsyncBaseTransport):
         if self.pipeline:
             response = await self.pipeline.send(request)
             if response.status_code == 401 and RESPONSE_REQUEST_URL_KEY not in response.extensions:
-                # Save the request before HTTPX replaces it, without overwriting an inner transport's result.
+                # Save the request before HTTPX replaces it. Keep any inner transport's result.
                 try:
                     response.extensions[RESPONSE_REQUEST_URL_KEY] = response.request.url
                 except RuntimeError:
