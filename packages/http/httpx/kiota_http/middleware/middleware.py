@@ -14,6 +14,17 @@ REQUEST_OPTIONS_KEY = "kiota_request_options"
 PARENT_SPAN_KEY = "parent_span"
 
 
+async def _send_with_response_request(
+    transport: httpx.AsyncBaseTransport, request: httpx.Request
+) -> httpx.Response:
+    response = await transport.handle_async_request(request)
+    try:
+        _ = response.request
+    except RuntimeError:
+        response.request = request
+    return response
+
+
 class MiddlewarePipeline():
     """MiddlewarePipeline, entry point of middleware
     The pipeline is implemented as a linked-list, read more about
@@ -43,9 +54,7 @@ class MiddlewarePipeline():
             if options and (req_parent_span := options.get("parent_span", None)):
                 request.extensions[PARENT_SPAN_KEY] = req_parent_span
             request.extensions.pop(REQUEST_OPTIONS_KEY, None)
-        response = await self._transport.handle_async_request(request)
-        response.request = request
-        return response
+        return await _send_with_response_request(self._transport, request)
 
 
 class BaseMiddleware():
@@ -67,9 +76,7 @@ class BaseMiddleware():
                 if options and (req_parent_span := options.get("parent_span", None)):
                     request.extensions[PARENT_SPAN_KEY] = req_parent_span
                 request.extensions.pop(REQUEST_OPTIONS_KEY, None)
-            response = await transport.handle_async_request(request)
-            response.request = request
-            return response
+            return await _send_with_response_request(transport, request)
         return await self.next.send(request, transport)
 
     def _create_observability_span(self, request: httpx.Request, span_name: str) -> trace.Span:

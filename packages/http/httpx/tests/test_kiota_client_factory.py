@@ -71,6 +71,22 @@ async def test_middleware_preserves_unknown_final_request_url():
     assert response.extensions[RESPONSE_REQUEST_URL_KEY] is None
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_middleware", [False, True])
+async def test_middleware_preserves_transport_supplied_request_url(with_middleware):
+    final_request = httpx.Request("GET", "https://example.test/sign-in")
+
+    def handle(_request):
+        return httpx.Response(401, request=final_request)
+
+    raw_client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    middleware = [BaseMiddleware()] if with_middleware else None
+    async with KiotaClientFactory.create_with_custom_middleware(middleware, raw_client) as client:
+        response = await client.get("https://example.test/start")
+
+    assert response.extensions[RESPONSE_REQUEST_URL_KEY] == final_request.url
+
+
 def test_create_with_default_middleware_custom_client():
     """Test creation of HTTP Client using default middleware while providing
     a custom client"""
