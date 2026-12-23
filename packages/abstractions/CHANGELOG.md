@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.2](https://github.com/microsoft/kiota-python/compare/microsoft-kiota-abstractions-v1.19.1...microsoft-kiota-abstractions-v1.19.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **authentication:** enforce API-key transport and redirect boundaries ([2049984](https://github.com/microsoft/kiota-python/commit/20499847987e6afc07b72587dbc52ae9995eb20c))
+* **authentication:** enforce API-key transport and redirect boundaries ([7737654](https://github.com/microsoft/kiota-python/commit/7737654d5e9f82a9e68e76a89b08957e4263dbf2))
+
 ## [1.19.1](https://github.com/microsoft/kiota-python/compare/microsoft-kiota-abstractions-v1.19.0...microsoft-kiota-abstractions-v1.19.1) (2026-12-08)
 
 
