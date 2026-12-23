@@ -245,6 +245,20 @@ def test_expanded_path_determines_separator(request_adapter, template, parameter
     assert request.url == "https://example.com/v2/users"
 
 
+@pytest.mark.parametrize("template", [
+    "{+baseurl*}/users",
+    "{+baseurl,region}/users",
+    "{+baseurl}{/resource}",
+])
+def test_expanded_base_url_separator(request_adapter, template):
+    request_adapter.base_url = "https://example.com/café/"
+    request = RequestInformation(Method.GET, template, {"resource": "users"})
+
+    request_adapter.set_base_url_for_request_information(request)
+
+    assert request.url == "https://example.com/caf%C3%A9/users"
+
+
 def test_get_serialization_writer_factory(request_adapter):
     assert isinstance(
         request_adapter.get_serialization_writer_factory(),

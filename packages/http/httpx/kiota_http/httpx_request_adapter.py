@@ -710,10 +710,16 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
         template = request_info.url_template or ""
         if not base_url.endswith("/"):
             return
-        # Only expand dynamic suffixes here. Optional path expressions may be empty.
-        if template.startswith("{+baseurl}/") or (
-            template.startswith("{+baseurl}{") and str(request_info.url).startswith(base_url + "/")
-        ):
+        has_separator = template.startswith("{+baseurl}/")
+        if not has_separator and re.match(r"\{\+baseurl\*?[,}]", template):
+            # Expand both sides so encoded paths and optional variables are compared
+            # as they appear in the final URL.
+            base_params = {"baseurl": base_url}
+            expanded_base = RequestInformation(
+                url_template="{+baseurl}", path_parameters=base_params
+            )
+            has_separator = str(request_info.url).startswith(f"{expanded_base.url}/")
+        if has_separator:
             request_info.path_parameters["baseurl"] = base_url.rstrip("/")
 
     def get_request_from_request_information(
