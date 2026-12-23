@@ -37,20 +37,38 @@ def test_create_with_default_middleware():
 
 
 @pytest.mark.asyncio
-async def test_default_middleware_preserves_final_request_url_on_unauthorized_response():
+@pytest.mark.parametrize("wrap_again", [False, True])
+async def test_default_middleware_preserves_final_request_url_on_unauthorized_response(wrap_again):
+
     def handle(request):
         if request.url.path == "/start":
             return httpx.Response(302, headers={"Location": "/sign-in"})
         return httpx.Response(401)
 
     raw_client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
-    async with KiotaClientFactory.create_with_default_middleware(raw_client) as client:
+    client = KiotaClientFactory.create_with_default_middleware(raw_client)
+    if wrap_again:
+        client = KiotaClientFactory.create_with_custom_middleware(None, client)
+    async with client:
         response = await client.get("https://example.test/start")
 
     assert response.status_code == 401
     assert response.extensions[RESPONSE_REQUEST_URL_KEY] == httpx.URL(
         "https://example.test/sign-in"
     )
+
+
+@pytest.mark.asyncio
+async def test_middleware_preserves_unknown_final_request_url():
+
+    def handle(_request):
+        return httpx.Response(401, extensions={RESPONSE_REQUEST_URL_KEY: None})
+
+    raw_client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    async with KiotaClientFactory.create_with_default_middleware(raw_client) as client:
+        response = await client.get("https://example.test/start")
+
+    assert response.extensions[RESPONSE_REQUEST_URL_KEY] is None
 
 
 def test_create_with_default_middleware_custom_client():
