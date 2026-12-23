@@ -158,6 +158,13 @@ def test_get_bytes_value_invalid_base64_raises():
         parse_node.get_bytes_value()
 
 
+@pytest.mark.parametrize("text", ["1", "0", "yes", "no", "not-a-bool"])
+def test_get_bool_value_invalid_raises(text):
+    parse_node = TextParseNode(text)
+    with pytest.raises(ValueError):
+        parse_node.get_bool_value()
+
+
 def test_get_int_value_invalid_raises():
     parse_node = TextParseNode("not-an-int")
     with pytest.raises(ValueError):
