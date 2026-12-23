@@ -655,6 +655,7 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
             request = self.get_request_from_request_information(
                 request_info, _get_http_resp_span, parent_span
             )
+            request_url = request.url
             resp = await self._http_client.send(request)
             if not resp:
                 raise ResponseError("Unable to get response from request")
@@ -669,10 +670,17 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
                 parent_span.set_attribute("http.response.header.content-type", content_type)
         finally:
             _get_http_resp_span.end()
-        return await self.retry_cae_response_if_required(resp, request_info, claims)
+        return await self.retry_cae_response_if_required(
+            resp, request_info, claims, request_url=request_url
+        )
 
     async def retry_cae_response_if_required(
-        self, resp: httpx.Response, request_info: RequestInformation, claims: str
+        self,
+        resp: httpx.Response,
+        request_info: RequestInformation,
+        claims: str,
+        *,
+        request_url: Optional[httpx.URL] = None,
     ) -> httpx.Response:
         parent_span = self.start_tracing_span(request_info, "retry_cae_response_if_required")
         try:
@@ -680,7 +688,7 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
                 resp.status_code == 401
                 and not claims  # previous claims exist. Means request has already been retried
                 and resp.headers.get(self.RESPONSE_AUTH_HEADER)
-                and self._is_same_origin_response(resp, request_info)
+                and self._is_same_origin_response(resp, request_info, request_url)
             ):
                 auth_header_value = resp.headers.get(self.RESPONSE_AUTH_HEADER)
                 if auth_header_value.casefold().startswith(
@@ -701,13 +709,16 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
             parent_span.end()
 
     @staticmethod
-    def _is_same_origin_response(resp: httpx.Response, request_info: RequestInformation) -> bool:
+    def _is_same_origin_response(
+        resp: httpx.Response, request_info: RequestInformation, request_url: Optional[httpx.URL]
+    ) -> bool:
         try:
             response_url = (
                 resp.extensions[RESPONSE_REQUEST_URL_KEY]
                 if RESPONSE_REQUEST_URL_KEY in resp.extensions else resp.request.url
             )
-            request_url = httpx.URL(request_info.url)
+            if request_url is None:
+                request_url = httpx.URL(request_info.url)
         except (RuntimeError, ValueError, httpx.InvalidURL):
             return False
         return (

@@ -27,6 +27,7 @@ import kiota_http.httpx_request_adapter
 from kiota_http._exceptions import RequestError
 from kiota_http.httpx_request_adapter import HttpxRequestAdapter
 from kiota_http.middleware import REQUEST_OPTIONS_KEY
+from kiota_http.middleware.async_kiota_transport import RESPONSE_REQUEST_URL_KEY
 from kiota_http.middleware.options import ResponseHandlerOption
 
 from .helpers import MockErrorObject, MockResponseObject
@@ -93,6 +94,71 @@ async def test_cae_span_ends_after_retry(
     assert spans[0].events[0].name == "com.microsoft.kiota.authenticate_challenge_received"
 
 
+@pytest.mark.asyncio
+async def test_cae_retry_uses_the_resolved_relative_request_url(
+    auth_provider, request_info, mock_otel_span
+):
+    sent = []
+
+    def handle(request):
+        sent.append(request.url)
+        if len(sent) == 1:
+            return httpx.Response(401, headers={"WWW-Authenticate": 'Bearer claims="challenge"'})
+        return httpx.Response(200)
+
+    auth_provider.authenticate_request = AsyncMock()
+    request_info.http_method = Method.GET
+    request_info.url = "/users"
+    async with httpx.AsyncClient(
+        base_url="https://example.test", transport=httpx.MockTransport(handle)
+    ) as client:
+        adapter = HttpxRequestAdapter(auth_provider, http_client=client)
+        response = await adapter.get_http_response_message(request_info, mock_otel_span)
+
+    assert response.status_code == 200
+    assert sent == [httpx.URL("https://example.test/users")] * 2
+    assert auth_provider.authenticate_request.await_args_list == [
+        call(request_info, {}), call(request_info, {"claims": "challenge"})
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "response_url, extensions", [
+        ("https://other.example.test/final", {}),
+        ("http://example.test/final", {}),
+        ("https://example.test:8443/final", {}),
+        (
+            "https://example.test/final", {
+                RESPONSE_REQUEST_URL_KEY: httpx.URL("https://other.example.test/final"),
+            }
+        ),
+        ("https://example.test/final", {
+            RESPONSE_REQUEST_URL_KEY: None
+        }),
+    ],
+    ids=["host", "scheme", "port", "saved-cross-origin", "saved-missing-url"]
+)
+async def test_cae_does_not_retry_an_unverified_response_origin(
+    response_url, extensions, request_adapter, request_info, mock_otel_span
+):
+    request_info.http_method = Method.GET
+    request_info.url = "https://example.test/users"
+    response = httpx.Response(
+        401,
+        headers={"WWW-Authenticate": 'Bearer claims="challenge"'},
+        request=httpx.Request("GET", response_url),
+        extensions=extensions,
+    )
+    request_adapter._http_client.send = AsyncMock(return_value=response)
+    authenticate_request = AsyncMock()
+    request_adapter._authentication_provider.authenticate_request = authenticate_request
+
+    result = await request_adapter.get_http_response_message(request_info, mock_otel_span)
+
+    assert result is response
+    request_adapter._http_client.send.assert_awaited_once()
+    authenticate_request.assert_awaited_once_with(request_info, {})
 
 @pytest.mark.asyncio
 async def test_http_response_message_span_ends_on_transport_failure(
