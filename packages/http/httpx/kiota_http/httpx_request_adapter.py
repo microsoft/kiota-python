@@ -434,6 +434,7 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
                 return handled
 
             await self.throw_failed_responses(response, error_map, parent_span, parent_span)
+            return None
         finally:
             parent_span.end()
 

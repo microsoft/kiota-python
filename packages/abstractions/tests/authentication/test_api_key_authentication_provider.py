@@ -57,6 +57,36 @@ async def test_header_location_authentication(mock_request_information):
     assert mock_request_information.headers.get("api_key") == {"test_key_string"}
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key_location", [KeyLocation.Header, KeyLocation.QueryParameter])
+@pytest.mark.parametrize("url", ["http://example.com/api", "ftp://example.com/api"])
+@pytest.mark.parametrize("hosts", [None, allowed_hosts])
+async def test_insecure_request_does_not_receive_api_key(key_location, url, hosts):
+    provider = ApiKeyAuthenticationProvider(
+        key_location, "test_key_string", "api_key", hosts
+    )
+    request = RequestInformation()
+    request.url = url
+    with pytest.raises(ValueError, match="API key authentication requires HTTPS"):
+        await provider.authenticate_request(request)
+    assert request.url == url
+    assert not request.headers.contains("api_key")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key_location", [KeyLocation.Header, KeyLocation.QueryParameter])
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "[::1]"])
+async def test_http_loopback_request_can_receive_api_key(key_location, host):
+    provider = ApiKeyAuthenticationProvider(key_location, "test_key_string", "api_key")
+    request = RequestInformation()
+    request.url = f"http://{host}:8080/api"
+    await provider.authenticate_request(request)
+    if key_location == KeyLocation.Header:
+        assert request.headers.get("api_key") == {"test_key_string"}
+    else:
+        assert request.url == f"http://{host}:8080/api?api_key=test_key_string"
+
+
 def test_https_prefix_in_allowed_host():
     with pytest.raises(
         ValueError, match="Allowed host value cannot contain 'https://' or 'http://' prefix"
