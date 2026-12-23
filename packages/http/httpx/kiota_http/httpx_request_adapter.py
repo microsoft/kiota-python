@@ -109,10 +109,9 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
         Returns:
             str: The base url
         """
-        base_url = self._base_url or str(
+        return self._base_url or str(
             self._http_client.base_url
         ) if self._http_client.base_url is not None else ""
-        return base_url.rstrip("/")
 
     @base_url.setter
     def base_url(self, value: str) -> None:
@@ -705,7 +704,12 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
         return None
 
     def set_base_url_for_request_information(self, request_info: RequestInformation) -> None:
-        request_info.path_parameters["baseurl"] = self.base_url
+        base_url = self.base_url
+        # A literal slash or a URI template path expansion supplies its own separator.
+        template = request_info.url_template or ""
+        if template.startswith(("{+baseurl}/", "{+baseurl}{/")):
+            base_url = base_url.rstrip("/")
+        request_info.path_parameters["baseurl"] = base_url
 
     def get_request_from_request_information(
         self,
