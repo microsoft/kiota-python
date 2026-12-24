@@ -8,7 +8,7 @@ from typing import Optional
 
 import httpx
 
-from .middleware import REQUEST_OPTIONS_KEY, BaseMiddleware
+from .middleware import REQUEST_OPTIONS_KEY, BaseMiddleware, SendRequest, _wrap_claims_replay
 from .options import BodyInspectionHandlerOption
 
 BODY_INSPECTION_KEY = "com.microsoft.kiota.handler.bodyInspection.enable"
@@ -52,34 +52,52 @@ class BodyInspectionHandler(BaseMiddleware):
         try:
             span.set_attribute(BODY_INSPECTION_KEY, True)
 
-            if current_options and current_options.inspect_request_body:
-                content = await request.aread()
-                if content:
-                    current_options.request_body = content
-                else:
-                    current_options.request_body = None
+            send_next = super().send
 
-            response = await super().send(request, transport)
+            async def send(current: httpx.Request) -> httpx.Response:
+                return await send_next(current, transport)
 
-            if current_options and current_options.inspect_response_body:
-                response_content: Optional[bytes] = None
-                # A consumed stream is inspectable only when HTTPX cached its content.
-                if hasattr(response, "_content"):
-                    response_content = response.content
-                elif not response.is_stream_consumed and not response.is_closed:
-                    num_bytes_downloaded = response.num_bytes_downloaded
-                    raw_content = b"".join([chunk async for chunk in response.aiter_raw()])
-                    self._restore_response_stream(response, raw_content, num_bytes_downloaded)
-                    response_content = await response.aread()
-                    self._restore_response_stream(response, raw_content, num_bytes_downloaded)
-                if response_content:
-                    current_options.response_body = response_content
-                else:
-                    current_options.response_body = None
+            async def inspect(current: httpx.Request, sender: SendRequest) -> httpx.Response:
+                return await self._inspect(current, sender, current_options)
 
+            response = await inspect(request, send)
+            _wrap_claims_replay(response, inspect)
             return response
         finally:
             span.end()
+
+    async def _inspect(
+        self,
+        request: httpx.Request,
+        send: SendRequest,
+        current_options: BodyInspectionHandlerOption,
+    ) -> httpx.Response:
+        if current_options.inspect_request_body:
+            content = await request.aread()
+            if content:
+                current_options.request_body = content
+            else:
+                current_options.request_body = None
+
+        response = await send(request)
+
+        if current_options.inspect_response_body:
+            response_content: Optional[bytes] = None
+            # A consumed stream is inspectable only when HTTPX cached its content.
+            if hasattr(response, "_content"):
+                response_content = response.content
+            elif not response.is_stream_consumed and not response.is_closed:
+                num_bytes_downloaded = response.num_bytes_downloaded
+                raw_content = b"".join([chunk async for chunk in response.aiter_raw()])
+                self._restore_response_stream(response, raw_content, num_bytes_downloaded)
+                response_content = await response.aread()
+                self._restore_response_stream(response, raw_content, num_bytes_downloaded)
+            if response_content:
+                current_options.response_body = response_content
+            else:
+                current_options.response_body = None
+
+        return response
 
     def _get_current_options(self, request: httpx.Request) -> BodyInspectionHandlerOption:
         """Returns the options to use for the request. Overrides default options if

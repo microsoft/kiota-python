@@ -35,6 +35,48 @@ def test_initialization():
     assert request_info.CONTENT_TYPE_HEADER == 'Content-Type'
 
 
+@pytest.mark.parametrize(
+    ("template", "value", "base_url"),
+    [
+        ("{+baseurl}/items/{id}", ".", "https://example.invalid/v1.0"),
+        ("/items/{+id}", ".%2E", ""),
+        ("items/{id:1}", ".x", ""),
+        ("//example.invalid/items{/id*}", ["item", ".."], ""),
+        ("https://example.invalid/items/.", "", ""),
+        ("{+baseurl}/items", "", "https://example.invalid/v1.0/.."),
+    ],
+)
+def test_rejects_dot_segments_in_expanded_template_path(template, value, base_url):
+    request = RequestInformation(Method.GET, template, {"baseurl": base_url, "id": value})
+    with pytest.raises(
+        ValueError, match="The expanded URL template must not contain dot path segments"
+    ):
+        _ = request.url
+
+
+def test_preserves_dotted_identifiers_encoded_data_query_values_and_fragments():
+    request = RequestInformation(
+        Method.GET, "/items/{id}/{encoded}{?filter}#{+fragment}", {
+            "id": "a..b",
+            "encoded": "%2e",
+            "fragment": "/../"
+        }
+    )
+    request.query_parameters["filter"] = ".."
+    assert request.url == "/items/a..b/%252e?filter=..#/../"
+
+
+@pytest.mark.parametrize("use_raw_parameter", [False, True])
+def test_preserves_explicit_url_with_dot_segment(use_raw_parameter):
+    url = "https://example.invalid/items/../leaf"
+    request = RequestInformation()
+    if use_raw_parameter:
+        request.path_parameters[RequestInformation.RAW_URL_KEY] = url
+    else:
+        request.url = url
+    assert request.url == url
+
+
 def test_add_request_headers(mock_request_information):
     """Tests adding a request header with a string value
     """
