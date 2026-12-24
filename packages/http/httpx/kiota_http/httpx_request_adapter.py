@@ -704,7 +704,8 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
                 return resp
             parent_span.add_event(AUTHENTICATE_CHALLENGED_EVENT_KEY)
             parent_span.set_attribute("http.retry_count", 1)
-            return await self._send_claims_replay(request, claims_match.group(1))
+            replay_response = await self._send_claims_replay(request, claims_match.group(1))
+            return resp if replay_response is None else replay_response
         finally:
             parent_span.end()
 
@@ -747,7 +748,8 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
             },
         )
 
-    async def _send_claims_replay(self, request: httpx.Request, claims: str) -> httpx.Response:
+    async def _send_claims_replay(self, request: httpx.Request,
+                                  claims: str) -> Optional[httpx.Response]:
         info = RequestInformation()
         info.url = str(request.url)
         try:
@@ -760,6 +762,15 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
         # Keep the native header values unless authentication changes them.
         before = {key: values.copy() for key, values in info.headers.get_all().items()}
         await self._authentication_provider.authenticate_request(info, {self.CLAIMS_KEY: claims})
+        try:
+            authenticated_url = httpx.URL(info.url)
+        except (ValueError, httpx.InvalidURL):
+            return None
+        url = request.url
+        if (url.scheme, url.host, url.port
+            ) != (authenticated_url.scheme, authenticated_url.host, authenticated_url.port):
+            return None
+        request.url = authenticated_url
         after = info.headers.get_all()
         for key in before.keys() - after.keys():
             request.headers.pop(key, None)

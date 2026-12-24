@@ -8,7 +8,7 @@ from typing import Optional
 
 import httpx
 
-from .middleware import REQUEST_OPTIONS_KEY, BaseMiddleware, SendRequest, _inspect_claims_replay
+from .middleware import REQUEST_OPTIONS_KEY, BaseMiddleware, SendRequest, _wrap_claims_replay
 from .options import BodyInspectionHandlerOption
 
 BODY_INSPECTION_KEY = "com.microsoft.kiota.handler.bodyInspection.enable"
@@ -61,7 +61,7 @@ class BodyInspectionHandler(BaseMiddleware):
                 return await self._inspect(current, sender, current_options)
 
             response = await inspect(request, send)
-            _inspect_claims_replay(response, inspect)
+            _wrap_claims_replay(response, inspect)
             return response
         finally:
             span.end()

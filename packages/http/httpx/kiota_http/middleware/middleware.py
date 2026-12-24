@@ -20,7 +20,7 @@ SendRequest = Callable[[httpx.Request], Awaitable[httpx.Response]]
 InspectRequest = Callable[[httpx.Request, SendRequest], Awaitable[httpx.Response]]
 
 
-def _inspect_claims_replay(response: httpx.Response, inspect: InspectRequest) -> None:
+def _wrap_claims_replay(response: httpx.Response, inspect: InspectRequest) -> None:
     if response.extensions.get(RESPONSE_REQUEST_KEY) is not None:
         response.extensions.setdefault(CLAIMS_REPLAY_INSPECTION_KEY, []).append(inspect)
 

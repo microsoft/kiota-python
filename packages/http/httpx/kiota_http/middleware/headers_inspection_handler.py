@@ -11,7 +11,7 @@ from kiota_abstractions.request_option import RequestOption
 
 import httpx
 
-from .middleware import REQUEST_OPTIONS_KEY, BaseMiddleware, SendRequest, _inspect_claims_replay
+from .middleware import REQUEST_OPTIONS_KEY, BaseMiddleware, SendRequest, _wrap_claims_replay
 from .options import HeadersInspectionHandlerOption
 
 HEADERS_INSPECTION_KEY = "com.microsoft.kiota.handler.headers_inspection.enable"
@@ -66,7 +66,7 @@ class HeadersInspectionHandler(BaseMiddleware):
                 return await self._inspect(current, sender, current_options)
 
             response = await self._inspect(request, send, current_options)
-            _inspect_claims_replay(response, inspect)
+            _wrap_claims_replay(response, inspect)
             return response
         finally:
             span.end()

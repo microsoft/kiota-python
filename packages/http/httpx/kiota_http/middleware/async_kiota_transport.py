@@ -1,9 +1,10 @@
-from typing import Optional
+from collections.abc import Sequence
 
 import httpx
 
 from .middleware import (
     CLAIMS_REPLAY_INSPECTION_KEY,
+    REQUEST_OPTIONS_KEY,
     InspectRequest,
     MiddlewarePipeline,
     _send_with_response_request,
@@ -24,12 +25,14 @@ class AsyncKiotaTransport(httpx.AsyncBaseTransport):
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         if request.extensions.get(CLAIMS_REPLAY_KEY):
             # The challenged request already passed through the middleware pipeline.
-            inspectors = iter(request.extensions.pop(CLAIMS_REPLAY_INSPECTION_KEY, ()))
+            wrappers: Sequence[InspectRequest] = request.extensions.pop(
+                CLAIMS_REPLAY_INSPECTION_KEY, ()
+            )
 
-            async def send(current: httpx.Request) -> httpx.Response:
-                inspect: Optional[InspectRequest] = next(inspectors, None)
-                if inspect is not None:
-                    return await inspect(current, send)
+            async def send(current: httpx.Request, index: int = 0) -> httpx.Response:
+                if index < len(wrappers):
+                    return await wrappers[index](current, lambda req: send(req, index + 1))
+                current.extensions.pop(REQUEST_OPTIONS_KEY, None)
                 return await _send_with_response_request(self.transport, current)
 
             return await send(request)

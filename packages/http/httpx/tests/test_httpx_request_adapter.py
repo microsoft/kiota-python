@@ -140,6 +140,45 @@ async def test_cae_retry_uses_the_resolved_relative_request_url(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("same_origin", [True, False])
+async def test_cae_replay_preserves_query_auth_and_retry_policy(
+    same_origin, auth_provider, mock_otel_span
+):
+    sent = []
+
+    def handle(request):
+        sent.append(str(request.url))
+        if len(sent) == 1:
+            return httpx.Response(
+                401, headers={"WWW-Authenticate": 'Bearer claims="test"'}, request=request
+            )
+        if len(sent) == 2:
+            return httpx.Response(503, headers={"Retry-After": "0"})
+        return httpx.Response(200)
+
+    async def authenticate(info, context):
+        if context:
+            target = "example.test" if same_origin else "other.example.test"
+            info.url = f"https://{target}/users?key=test"
+
+    auth_provider.authenticate_request = AsyncMock(side_effect=authenticate)
+    info = RequestInformation(Method.GET)
+    info.url = "https://example.test/users"
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    async with KiotaClientFactory.create_with_default_middleware(client) as client:
+        adapter = HttpxRequestAdapter(auth_provider, http_client=client)
+        response = await adapter.get_http_response_message(info, mock_otel_span)
+
+    if same_origin:
+        assert response.status_code == 200
+        assert sent == [info.url] + ["https://example.test/users?key=test"] * 2
+    else:
+        assert response.status_code == 401
+        assert sent == [info.url]
+    assert auth_provider.authenticate_request.await_count == 2
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("redirect_status", [303, 307])
 async def test_cae_retries_only_the_final_redirect_request(
     redirect_status, auth_provider, mock_otel_span
