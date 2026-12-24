@@ -5,6 +5,7 @@
 # ------------------------------------
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import fields, is_dataclass
 from datetime import date, datetime, time, timedelta, timezone
@@ -34,6 +35,9 @@ U = TypeVar("U", bound=Parsable)
 QueryParameters = TypeVar('QueryParameters')
 OBSERVABILITY_TRACER_NAME = "microsoft-python-kiota-abstractions"
 tracer = trace.get_tracer(OBSERVABILITY_TRACER_NAME, VERSION)
+
+_URL_PREFIX = re.compile(r"^(?:[a-z][a-z0-9+.-]*:)?(?://[^/?#]*)?", re.IGNORECASE | re.ASCII)
+_DOT_PATH_SEGMENT = re.compile(r"(?:^|/)(?:\.|%2e){1,2}(?=/|$)", re.IGNORECASE)
 
 
 class RequestInformation:
@@ -98,7 +102,11 @@ class RequestInformation:
 
     @property
     def url(self) -> Url:
-        """Gets the URL of the request"""
+        """Gets the URL of the request.
+
+        Raises:
+            ValueError: The expanded URL template contains a dot path segment.
+        """
         raw_url = self.path_parameters.get(self.RAW_URL_KEY)
         if self.__uri:
             return self.__uri
@@ -120,6 +128,9 @@ class RequestInformation:
             data[key] = val
 
         result = StdUriTemplate.expand(self.url_template, data)
+        path = _URL_PREFIX.sub("", re.split(r"[?#]", result, maxsplit=1)[0], count=1)
+        if _DOT_PATH_SEGMENT.search(path):
+            raise ValueError("The expanded URL template must not contain dot path segments.")
         return result
 
     @url.setter
