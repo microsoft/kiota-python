@@ -154,15 +154,15 @@ class FormParseNode(ParseNode):
         Returns:
             list[K]: The collection of enum values
         """
+        if not self._raw_value:
+            return []
         values = self._raw_value.split(',')
-        if values:
-            return list(
-                map(
-                    lambda x: self._create_new_node(x).get_enum_value(enum_class),  # type: ignore
-                    values
-                )
+        return list(
+            map(
+                lambda x: self._create_new_node(x).get_enum_value(enum_class),  # type: ignore
+                values
             )
-        return []
+        )
 
     def get_enum_value(self, enum_class: K) -> Optional[K]:
         """Gets the enum value of the node
