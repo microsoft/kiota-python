@@ -419,3 +419,10 @@ def test_get_collection_of_primitive_values_empty_child():
     other_node = node.get_child_node("other")
     assert other_node is not None
     assert other_node.get_int_value() == 1
+
+
+def test_get_collection_of_primitive_values_empty_validates_type():
+    with pytest.raises(Exception, match="Primitive type for deserialization cannot be null"):
+        FormParseNode("").get_collection_of_primitive_values(None)  # type: ignore[arg-type]
+    with pytest.raises(Exception, match="Encountered an unknown type during deserialization"):
+        FormParseNode("").get_collection_of_primitive_values(dict)  # type: ignore[type-var]
