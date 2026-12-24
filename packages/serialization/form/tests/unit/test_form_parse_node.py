@@ -409,3 +409,13 @@ def test_negative_iso_duration_below_native_range():
 @pytest.mark.parametrize("primitive_type", [str, int, float, bool, UUID, bytes])
 def test_get_collection_of_primitive_values_empty_root(primitive_type):
     assert FormParseNode("").get_collection_of_primitive_values(primitive_type) == []
+
+
+def test_get_collection_of_primitive_values_empty_child():
+    node = FormParseNode("tags=&other=1")
+    tags_node = node.get_child_node("tags")
+    assert tags_node is not None
+    assert tags_node.get_collection_of_primitive_values(str) == []
+    other_node = node.get_child_node("other")
+    assert other_node is not None
+    assert other_node.get_int_value() == 1
