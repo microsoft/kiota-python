@@ -1,4 +1,5 @@
 import ssl
+from collections.abc import Awaitable, Callable
 from typing import Optional
 
 from opentelemetry import trace
@@ -12,16 +13,35 @@ tracer = trace.get_tracer(ObservabilityOptions.get_tracer_instrumentation_name()
 
 REQUEST_OPTIONS_KEY = "kiota_request_options"
 PARENT_SPAN_KEY = "parent_span"
+RESPONSE_REQUEST_KEY = "kiota_response_request"
+CLAIMS_REPLAY_INSPECTION_KEY = "kiota_claims_replay_inspection"
+
+SendRequest = Callable[[httpx.Request], Awaitable[httpx.Response]]
+InspectRequest = Callable[[httpx.Request, SendRequest], Awaitable[httpx.Response]]
+
+
+def _inspect_claims_replay(response: httpx.Response, inspect: InspectRequest) -> None:
+    if response.extensions.get(RESPONSE_REQUEST_KEY) is not None:
+        response.extensions.setdefault(CLAIMS_REPLAY_INSPECTION_KEY, []).append(inspect)
+
+
+def _is_native_transport(transport: httpx.AsyncBaseTransport) -> bool:
+    # A subclass can follow redirects without exposing the final request.
+    return type(transport) is httpx.AsyncHTTPTransport  # pylint: disable=unidiomatic-typecheck
 
 
 async def _send_with_response_request(
     transport: httpx.AsyncBaseTransport, request: httpx.Request
 ) -> httpx.Response:
     response = await transport.handle_async_request(request)
+    response_request: Optional[httpx.Request]
     try:
-        _ = response.request
+        response_request = response.request
     except RuntimeError:
         response.request = request
+        response_request = request if _is_native_transport(transport) else None
+    if response.status_code == 401:
+        response.extensions.setdefault(RESPONSE_REQUEST_KEY, response_request)
     return response
 
 

@@ -26,9 +26,15 @@ from opentelemetry.sdk.trace import SpanProcessor, TracerProvider
 import kiota_http.httpx_request_adapter
 from kiota_http._exceptions import RequestError
 from kiota_http.httpx_request_adapter import HttpxRequestAdapter
+from kiota_http.kiota_client_factory import KiotaClientFactory
 from kiota_http.middleware import REQUEST_OPTIONS_KEY
 from kiota_http.middleware.async_kiota_transport import RESPONSE_REQUEST_URL_KEY
-from kiota_http.middleware.options import ResponseHandlerOption
+from kiota_http.middleware.middleware import RESPONSE_REQUEST_KEY
+from kiota_http.middleware.options import (
+    BodyInspectionHandlerOption,
+    HeadersInspectionHandlerOption,
+    ResponseHandlerOption,
+)
 
 from .helpers import MockErrorObject, MockResponseObject
 
@@ -60,26 +66,26 @@ async def test_cae_span_ends_without_retry(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("error_type", [None, httpx.ReadError, asyncio.CancelledError])
-async def test_cae_span_ends_after_retry(
-    error_type, request_adapter, request_info, span_exporter
-):
+async def test_cae_span_ends_after_retry(error_type, request_adapter, request_info, span_exporter):
     request_info.url = "https://example.test/initial"
+    challenged_request = httpx.Request("GET", "https://example.test/final")
     response = httpx.Response(
-        401, headers={"WWW-Authenticate": 'Bearer claims="challenge"'},
-        request=httpx.Request("GET", "https://example.test/final"),
+        401,
+        headers={"WWW-Authenticate": 'Bearer claims="challenge"'},
+        request=challenged_request,
+        extensions={RESPONSE_REQUEST_KEY: challenged_request},
     )
     retried_response = httpx.Response(200)
     error = error_type("retry interrupted") if error_type else None
 
-    async def retry(info, span, claims):
-        assert info is request_info
+    async def retry(request, claims):
+        assert request.url == httpx.URL("https://example.test/final")
         assert claims == "challenge"
-        assert span.is_recording()
         if error is not None:
             raise error
         return retried_response
 
-    request_adapter.get_http_response_message = AsyncMock(side_effect=retry)
+    request_adapter._send_claims_replay = AsyncMock(side_effect=retry)
     if error_type:
         with pytest.raises(error_type) as raised:
             await request_adapter.retry_cae_response_if_required(response, request_info, "")
@@ -87,7 +93,7 @@ async def test_cae_span_ends_after_retry(
     else:
         result = await request_adapter.retry_cae_response_if_required(response, request_info, "")
         assert result is retried_response
-    request_adapter.get_http_response_message.assert_awaited_once()
+    request_adapter._send_claims_replay.assert_awaited_once()
     spans = span_exporter.get_finished_spans()
     assert [span.name for span in spans] == ["retry_cae_response_if_required - UNKNOWN"]
     assert spans[0].attributes["http.retry_count"] == 1
@@ -103,23 +109,106 @@ async def test_cae_retry_uses_the_resolved_relative_request_url(
     def handle(request):
         sent.append(request.url)
         if len(sent) == 1:
-            return httpx.Response(401, headers={"WWW-Authenticate": 'Bearer claims="challenge"'})
-        return httpx.Response(200)
+            return httpx.Response(
+                401, headers={"WWW-Authenticate": 'Bearer claims="challenge"', "X-Result": "initial"},
+                content=b"challenge", request=request
+            )
+        return httpx.Response(200, headers={"X-Result": "retry"}, content=b"success")
 
     auth_provider.authenticate_request = AsyncMock()
     request_info.http_method = Method.GET
     request_info.url = "/users"
-    async with httpx.AsyncClient(
+    headers = HeadersInspectionHandlerOption()
+    bodies = BodyInspectionHandlerOption(inspect_response_body=True)
+    request_info.add_request_options([headers, bodies])
+    client = httpx.AsyncClient(
         base_url="https://example.test", transport=httpx.MockTransport(handle)
-    ) as client:
+    )
+    async with KiotaClientFactory.create_with_default_middleware(client) as client:
         adapter = HttpxRequestAdapter(auth_provider, http_client=client)
         response = await adapter.get_http_response_message(request_info, mock_otel_span)
 
     assert response.status_code == 200
     assert sent == [httpx.URL("https://example.test/users")] * 2
-    assert auth_provider.authenticate_request.await_args_list == [
-        call(request_info, {}), call(request_info, {"claims": "challenge"})
+    initial, replay = auth_provider.authenticate_request.await_args_list
+    assert initial == call(request_info, {})
+    assert replay.args[0].url == "https://example.test/users"
+    assert replay.args[1] == {"claims": "challenge"}
+    assert headers.response_headers.get("X-Result") == {"retry"}
+    assert headers.response_headers.get("WWW-Authenticate") == set()
+    assert bodies.response_body == response.content == b"success"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("redirect_status", [303, 307])
+async def test_cae_retries_only_the_final_redirect_request(
+    redirect_status, auth_provider, mock_otel_span
+):
+    sent = []
+    final_method, final_body = ("GET", b"") if redirect_status == 303 else ("POST", b"payload")
+
+    def handle(request):
+        sent.append((
+            request.url.path, request.method, request.content, request.headers.get("Authorization")
+        ))
+        if request.url.path == "/start":
+            return httpx.Response(redirect_status, headers={"Location": "/final"})
+        return httpx.Response(
+            401, headers={"WWW-Authenticate": 'Bearer claims="challenge"'}, request=request
+        )
+
+    async def authenticate(info, context):
+        token = "claims" if context else "initial"
+        info.headers.add("Authorization", f"Bearer {token}")
+
+    auth_provider.authenticate_request = AsyncMock(side_effect=authenticate)
+    info = RequestInformation(Method.POST)
+    info.url = "https://example.test/start"
+    info.content = b"payload"
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    async with KiotaClientFactory.create_with_default_middleware(client) as client:
+        adapter = HttpxRequestAdapter(auth_provider, http_client=client)
+        response = await adapter.get_http_response_message(info, mock_otel_span)
+
+    assert response.status_code == 401
+    assert sent == [
+        ("/start", "POST", b"payload", "Bearer initial"),
+        ("/final", final_method, final_body, "Bearer initial"),
+        ("/final", final_method, final_body, "Bearer claims"),
     ]
+    assert auth_provider.authenticate_request.await_count == 2
+    replay_info, context = auth_provider.authenticate_request.await_args.args
+    assert replay_info.url == "https://example.test/final"
+    assert context == {"claims": "challenge"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_stream", [False, True])
+async def test_cae_requires_a_known_buffered_request(auth_provider, mock_otel_span, with_stream):
+
+    async def stream():
+        yield b"payload"
+
+    challenged_request = (
+        httpx.Request("POST", "https://example.test/", content=stream()) if with_stream else None
+    )
+    handle = Mock(
+        return_value=httpx.Response(
+            401, headers={"WWW-Authenticate": 'Bearer claims="test"'}, request=challenged_request
+        )
+    )
+    auth_provider.authenticate_request = AsyncMock()
+    info = RequestInformation(Method.GET)
+    info.url = "https://example.test/"
+    async with KiotaClientFactory.create_with_default_middleware(
+        httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    ) as client:
+        adapter = HttpxRequestAdapter(auth_provider, http_client=client)
+        result = await adapter.get_http_response_message(info, mock_otel_span)
+
+    assert result.status_code == 401
+    handle.assert_called_once()
+    auth_provider.authenticate_request.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -150,6 +239,7 @@ async def test_cae_does_not_retry_an_unverified_response_origin(
         request=httpx.Request("GET", response_url),
         extensions=extensions,
     )
+    response.extensions[RESPONSE_REQUEST_KEY] = response.request
     request_adapter._http_client.send = AsyncMock(return_value=response)
     authenticate_request = AsyncMock()
     request_adapter._authentication_provider.authenticate_request = authenticate_request
@@ -159,6 +249,7 @@ async def test_cae_does_not_retry_an_unverified_response_origin(
     assert result is response
     request_adapter._http_client.send.assert_awaited_once()
     authenticate_request.assert_awaited_once_with(request_info, {})
+
 
 @pytest.mark.asyncio
 async def test_http_response_message_span_ends_on_transport_failure(
@@ -800,31 +891,29 @@ async def test_observability(
 async def test_retries_on_cae_failure(
     request_adapter, request_info_mock, mock_cae_failure_response, mock_otel_span, span_exporter
 ):
-    mock_cae_failure_response.request = httpx.Request("GET", "https://example.com")
+    challenged_request = httpx.Request("GET", "https://example.com")
+    mock_cae_failure_response.request = challenged_request
+    mock_cae_failure_response.extensions[RESPONSE_REQUEST_KEY] = challenged_request
     request_adapter._http_client.send = AsyncMock(return_value=mock_cae_failure_response)
     request_adapter._authentication_provider.authenticate_request = AsyncMock()
     resp = await request_adapter.get_http_response_message(request_info_mock, mock_otel_span)
     assert isinstance(resp, httpx.Response)
-    calls = [
-        call(request_info_mock, {}),
-        call(
-            request_info_mock,
-            {
-                "claims": (
-                    "eyJhY2Nlc3NfdG9rZW4iOnsibmJmIjp7ImVzc2VudGlhbCI6dHJ1ZSwgInZhbH"
-                    "VlIjoiMTYwNDEwNjY1MSJ9fX0="
-                )
-            },
-        ),
-    ]
-    request_adapter._authentication_provider.authenticate_request.assert_has_awaits(calls)
+    initial, replay = request_adapter._authentication_provider.authenticate_request.await_args_list
+    assert initial == call(request_info_mock, {})
+    assert replay.args[0].url == str(challenged_request.url)
+    assert replay.args[1] == {
+        "claims": (
+            "eyJhY2Nlc3NfdG9rZW4iOnsibmJmIjp7ImVzc2VudGlhbCI6dHJ1ZSwgInZhbH"
+            "VlIjoiMTYwNDEwNjY1MSJ9fX0="
+        )
+    }
     cae_spans = [
         span for span in span_exporter.get_finished_spans()
         if span.name.startswith("retry_cae_response_if_required - ")
     ]
-    assert len(cae_spans) == 2
-    assert cae_spans[0].attributes.get("http.retry_count") is None
-    assert cae_spans[1].attributes["http.retry_count"] == 1
+    assert request_adapter._http_client.send.await_count == 2
+    assert len(cae_spans) == 1
+    assert cae_spans[0].attributes["http.retry_count"] == 1
 
 
 @pytest.mark.asyncio

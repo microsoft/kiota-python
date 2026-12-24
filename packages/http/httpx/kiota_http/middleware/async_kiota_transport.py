@@ -1,8 +1,16 @@
+from typing import Optional
+
 import httpx
 
-from .middleware import MiddlewarePipeline
+from .middleware import (
+    CLAIMS_REPLAY_INSPECTION_KEY,
+    InspectRequest,
+    MiddlewarePipeline,
+    _send_with_response_request,
+)
 
 RESPONSE_REQUEST_URL_KEY = "kiota_response_request_url"
+CLAIMS_REPLAY_KEY = "kiota_claims_replay"
 
 
 class AsyncKiotaTransport(httpx.AsyncBaseTransport):
@@ -14,6 +22,17 @@ class AsyncKiotaTransport(httpx.AsyncBaseTransport):
         self.pipeline = pipeline
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.extensions.get(CLAIMS_REPLAY_KEY):
+            # The challenged request already passed through the middleware pipeline.
+            inspectors = iter(request.extensions.pop(CLAIMS_REPLAY_INSPECTION_KEY, ()))
+
+            async def send(current: httpx.Request) -> httpx.Response:
+                inspect: Optional[InspectRequest] = next(inspectors, None)
+                if inspect is not None:
+                    return await inspect(current, send)
+                return await _send_with_response_request(self.transport, current)
+
+            return await send(request)
         if self.pipeline:
             response = await self.pipeline.send(request)
             if response.status_code == 401 and RESPONSE_REQUEST_URL_KEY not in response.extensions:
@@ -24,8 +43,7 @@ class AsyncKiotaTransport(httpx.AsyncBaseTransport):
                     response.extensions[RESPONSE_REQUEST_URL_KEY] = None
             return response
 
-        response = await self.transport.handle_async_request(request)
-        return response
+        return await _send_with_response_request(self.transport, request)
 
     async def aclose(self) -> None:
         """Close the wrapped transport."""
