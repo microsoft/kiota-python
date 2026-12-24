@@ -515,3 +515,50 @@ def test_writer_is_usable_after_rejecting_nested_object():
         writer.write_object_value("person", _Person())
     writer.write_object_value("address", _Address())
     assert writer.get_serialized_content() == b"address=city=Paris+%26+Co&zip=75001"
+
+
+@pytest.mark.parametrize("key, expected", [
+    ("item", b"city=Paris&item=city=null"),
+    (None, b"city=Paris&city=null"),
+    ("", b"city=Paris&city=null"),
+])
+@pytest.mark.parametrize("additional", [False, True])
+def test_start_hook_writes_to_the_object_writer(key, expected, additional):
+    hook_writers = []
+    model_writers = []
+
+    class Entity(TestEntity):
+        def serialize(self, writer):
+            model_writers.append(writer)
+
+    def on_start(obj, writer):
+        hook_writers.append(writer)
+        writer.write_null_value("city")
+
+    entity = Entity()
+    writer = FormSerializationWriter()
+    writer.write_str_value("city", "Paris")
+    writer.on_start_object_serialization = on_start
+    if additional:
+        writer.write_object_value(key, None, entity)
+    else:
+        writer.write_object_value(key, entity)
+
+    assert writer.get_serialized_content() == expected
+    assert len(hook_writers) == len(model_writers) == 1
+    assert hook_writers[0] is model_writers[0]
+    assert hook_writers[0] is not writer
+
+
+def test_start_hook_preserves_field_order_for_merged_values():
+    first = TestEntity(additional_data={"first": "one"})
+    second = TestEntity(additional_data={"second": "two"})
+    writer = FormSerializationWriter()
+    writer.write_str_value("outer", "value")
+    writer.on_start_object_serialization = (
+        lambda obj, out: out.write_null_value("firstNull" if obj is first else "secondNull")
+    )
+    writer.write_object_value(None, first, second)
+    assert writer.get_serialized_content() == (
+        b"outer=value&firstNull=null&first=one&secondNull=null&second=two"
+    )
