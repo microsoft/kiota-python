@@ -426,3 +426,7 @@ def test_get_collection_of_primitive_values_empty_validates_type():
         FormParseNode("").get_collection_of_primitive_values(None)  # type: ignore[arg-type]
     with pytest.raises(Exception, match="Encountered an unknown type during deserialization"):
         FormParseNode("").get_collection_of_primitive_values(dict)  # type: ignore[type-var]
+
+
+def test_get_collection_of_enum_values_empty_root():
+    assert FormParseNode("").get_collection_of_enum_values(TestEnum) == []
