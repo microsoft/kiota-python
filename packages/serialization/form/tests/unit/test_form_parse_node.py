@@ -404,3 +404,13 @@ def test_timedelta_reader_rejects_native_wire_format(text):
 def test_negative_iso_duration_below_native_range():
     text = "-P999999999DT1S"
     assert FormParseNode("duration=" + text).get_child_node("duration").get_timedelta_value() is None
+
+
+@pytest.mark.parametrize("text", ["P1DT", "P1WT"])
+def test_timedelta_reader_rejects_empty_time_section(text):
+    assert FormParseNode("duration=" + text).get_child_node("duration").get_timedelta_value() is None
+
+
+@pytest.mark.parametrize("text, expected", [("P1DT0S", timedelta(days=1)), ("P1W", timedelta(weeks=1))])
+def test_timedelta_reader_accepts_complete_duration(text, expected):
+    assert FormParseNode("duration=" + text).get_child_node("duration").get_timedelta_value() == expected
