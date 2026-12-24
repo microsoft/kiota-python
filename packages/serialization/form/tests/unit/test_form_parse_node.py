@@ -430,3 +430,10 @@ def test_get_collection_of_primitive_values_empty_validates_type():
 
 def test_get_collection_of_enum_values_empty_root():
     assert FormParseNode("").get_collection_of_enum_values(TestEnum) == []
+
+
+def test_get_collection_of_enum_values_empty_child():
+    node = FormParseNode("numbers=")
+    numbers_node = node.get_child_node("numbers")
+    assert numbers_node is not None
+    assert numbers_node.get_collection_of_enum_values(TestEnum) == []
