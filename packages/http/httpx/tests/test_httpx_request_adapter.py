@@ -247,6 +247,7 @@ def test_expanded_path_determines_separator(request_adapter, template, parameter
 
 @pytest.mark.parametrize("template", [
     "{+baseurl*}/users",
+    "{+baseurl:100}/users",
     "{+baseurl,region}/users",
     "{+baseurl}{/resource}",
 ])

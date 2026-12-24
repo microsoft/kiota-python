@@ -711,7 +711,7 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
         if not base_url.endswith("/"):
             return
         has_separator = template.startswith("{+baseurl}/")
-        if not has_separator and re.match(r"\{\+baseurl\*?[,}]", template):
+        if not has_separator and re.match(r"\{\+baseurl(?:\*|:[0-9]+)?[,}]", template):
             # Expand both sides so encoded paths and optional variables are compared
             # as they appear in the final URL.
             base_params = {"baseurl": base_url}
