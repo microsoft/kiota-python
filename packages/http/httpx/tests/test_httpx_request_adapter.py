@@ -199,6 +199,67 @@ def test_base_url_trailing_slash_is_removed(auth_provider):
     assert request_info.url == "https://example.com/v2/users"
 
 
+def test_relative_template_preserves_base_url_separator(auth_provider):
+    client = httpx.AsyncClient(base_url="https://api.powerbi.com/v1.0/")
+    adapter = HttpxRequestAdapter(auth_provider, http_client=client)
+    request = RequestInformation(Method.GET, "{+baseurl}myorg/groups/{group_id}/datasets")
+    request.path_parameters["group_id"] = "123"
+
+    adapter.set_base_url_for_request_information(request)
+
+    assert request.url == "https://api.powerbi.com/v1.0/myorg/groups/123/datasets"
+
+
+@pytest.mark.parametrize("template", ["{+baseurl}/users", "{+baseurl}{/resource}"])
+def test_template_separator_does_not_change_base_url(request_adapter, template):
+    request_adapter.base_url = "https://example.com/v2/"
+    request = RequestInformation(Method.GET, template, {"resource": "users"})
+    request_adapter.set_base_url_for_request_information(request)
+
+    assert request.url == "https://example.com/v2/users"
+    assert request_adapter.base_url == "https://example.com/v2/"
+
+
+def test_shared_parameters_keep_each_requests_separator(request_adapter):
+    request_adapter.base_url = "https://example.com/v2/"
+    shared = {"id": "123"}
+    users = RequestInformation(Method.GET, "{+baseurl}/users/{id}", shared)
+    groups = RequestInformation(Method.GET, "{+baseurl}groups/{id}", shared)
+
+    request_adapter.set_base_url_for_request_information(users)
+    request_adapter.set_base_url_for_request_information(groups)
+
+    assert users.url == "https://example.com/v2/users/123"
+    assert groups.url == "https://example.com/v2/groups/123"
+    assert shared == {"id": "123"}
+
+
+@pytest.mark.parametrize("template, parameters", [
+    ("{+baseurl}{/tenant}users", {}),
+    ("{+baseurl}{+path}", {"path": "/users"}),
+])
+def test_expanded_path_determines_separator(request_adapter, template, parameters):
+    request_adapter.base_url = "https://example.com/v2/"
+    request = RequestInformation(Method.GET, template, parameters)
+    request_adapter.set_base_url_for_request_information(request)
+    assert request.url == "https://example.com/v2/users"
+
+
+@pytest.mark.parametrize("template", [
+    "{+baseurl*}/users",
+    "{+baseurl:100}/users",
+    "{+baseurl,region}/users",
+    "{+baseurl}{/resource}",
+])
+def test_expanded_base_url_separator(request_adapter, template):
+    request_adapter.base_url = "https://example.com/café/"
+    request = RequestInformation(Method.GET, template, {"resource": "users"})
+
+    request_adapter.set_base_url_for_request_information(request)
+
+    assert request.url == "https://example.com/caf%C3%A9/users"
+
+
 def test_get_serialization_writer_factory(request_adapter):
     assert isinstance(
         request_adapter.get_serialization_writer_factory(),
