@@ -139,6 +139,8 @@ class FormParseNode(ParseNode):
         converter = converters.get(primitive_type)
         if converter is None:
             raise Exception(f"Encountered an unknown type during deserialization {primitive_type}")
+        if not self._raw_value:
+            return []
         values = self._raw_value.split(',')
         return [
             converter(unquote_plus(item)) for item in values  # type: ignore[misc]
