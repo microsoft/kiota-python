@@ -404,3 +404,8 @@ def test_timedelta_reader_rejects_native_wire_format(text):
 def test_negative_iso_duration_below_native_range():
     text = "-P999999999DT1S"
     assert FormParseNode("duration=" + text).get_child_node("duration").get_timedelta_value() is None
+
+
+@pytest.mark.parametrize("primitive_type", [str, int, float, bool, UUID, bytes])
+def test_get_collection_of_primitive_values_empty_root(primitive_type):
+    assert FormParseNode("").get_collection_of_primitive_values(primitive_type) == []
