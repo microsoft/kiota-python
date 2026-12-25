@@ -162,3 +162,21 @@ def test_serialize_parsable_requires_request_adapter():
     with pytest.raises(ValueError) as excinfo:
         multipart.serialize(mock_writer)
     assert "Request adapter or serialization writer factory cannot be null" in str(excinfo.value)
+
+
+def test_serialize_encodes_text_stream_parts(tmp_path):
+    """Text streams are written like str parts, encoded as utf-8
+    """
+    path = tmp_path / "notes.txt"
+    path.write_text("caf\u00e9", encoding="utf-8")
+    writer = Mock(spec=SerializationWriter)
+    with open(path, encoding="utf-8") as text_file:
+        multipart = MultipartBody()
+        multipart.add_or_replace_part("stream", "text/plain", io.StringIO("h\u00e9llo"))
+        multipart.add_or_replace_part("file", "text/plain", text_file, "notes.txt")
+        multipart.serialize(writer)
+
+    assert writer.write_bytes_value.call_args_list == [
+        call("", "h\u00e9llo".encode("utf-8")),
+        call("", "caf\u00e9".encode("utf-8")),
+    ]
