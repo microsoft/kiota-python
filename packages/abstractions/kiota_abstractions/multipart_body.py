@@ -145,7 +145,7 @@ class MultipartBody(Parsable, Generic[T]):
         self._add_new_line(writer)
         writer.write_str_value("", f"--{self.boundary}--")
 
-    def _read_stream(self, stream: Any) -> bytes:
+    def _read_stream(self, stream: Any) -> Optional[bytes]:
         content = stream.read()
         # text streams (StringIO, files opened in text mode) return str
         return content.encode('utf-8') if isinstance(content, str) else content
