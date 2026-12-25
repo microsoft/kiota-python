@@ -138,12 +138,17 @@ class MultipartBody(Parsable, Generic[T]):
             elif isinstance(part_value[1], bytes):
                 writer.write_bytes_value("", part_value[1])
             elif isinstance(part_value[1], io.IOBase):
-                writer.write_bytes_value("", part_value[1].read())
+                writer.write_bytes_value("", self._read_stream(part_value[1]))
             else:
                 raise ValueError(f"Unsupported type {type(part_value[1])} for part {part_name}")
 
         self._add_new_line(writer)
         writer.write_str_value("", f"--{self.boundary}--")
+
+    def _read_stream(self, stream: Any) -> bytes:
+        content = stream.read()
+        # text streams (StringIO, files opened in text mode) return str
+        return content.encode('utf-8') if isinstance(content, str) else content
 
     def _normalize_part_name(self, original: str) -> str:
         return original.lower()
