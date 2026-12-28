@@ -81,9 +81,10 @@ class ApiKeyAuthenticationProvider(AuthenticationProvider):
         if self.key_location == KeyLocation.QueryParameter:
             # Keep the other parameters exactly as they are, including repeated names,
             # and replace only the ones that carry the API key.
+            pairs = parsed_url.query.split("&") if parsed_url.query else []
             query = [
-                pair for pair in parsed_url.query.split("&")
-                if pair and unquote_plus(pair.split("=", 1)[0]) != self.parameter_name
+                pair for pair in pairs
+                if unquote_plus(pair.split("=", 1)[0]) != self.parameter_name
             ]
             query.append(urlencode({self.parameter_name: self.api_key}))
             request.url = urlunparse(parsed_url._replace(query="&".join(query)))
