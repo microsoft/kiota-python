@@ -562,3 +562,33 @@ def test_start_hook_preserves_field_order_for_merged_values():
     assert writer.get_serialized_content() == (
         b"outer=value&firstNull=null&first=one&secondNull=null&second=two"
     )
+
+
+@pytest.mark.parametrize("key", ["item", None])
+@pytest.mark.parametrize("failure_stage", ["hook", "serialize"])
+def test_start_hook_does_not_leak_when_second_merged_value_fails(key, failure_stage):
+
+    class FailingEntity(TestEntity):
+
+        def serialize(self, writer):
+            writer.write_str_value("second", "two")
+            raise ValueError("second value failed")
+
+    first = TestEntity(additional_data={"first": "one"})
+    second = FailingEntity()
+
+    def on_start(obj, out):
+        out.write_null_value("firstNull" if obj is first else "secondNull")
+        if obj is second and failure_stage == "hook":
+            raise ValueError("second value failed")
+
+    writer = FormSerializationWriter()
+    writer.write_str_value("outer", "keep")
+    writer.on_start_object_serialization = on_start
+    with pytest.raises(ValueError, match="second value failed"):
+        writer.write_object_value(key, first, second)
+    assert writer.get_serialized_content() == b"outer=keep"
+
+    writer.on_start_object_serialization = None
+    writer.write_object_value("retry", TestEntity(additional_data={"one": "1"}))
+    assert writer.get_serialized_content() == b"outer=keep&retry=one=1"
