@@ -7,6 +7,7 @@ from typing import Optional
 
 import httpx
 
+from .compression_handler import _body_for_uncompressed_retry
 from .middleware import REQUEST_OPTIONS_KEY, BaseMiddleware
 from .options import SunsetHandlerOption
 
@@ -40,6 +41,9 @@ class SunsetHandler(BaseMiddleware):
             response = await super().send(request, transport)
             sunset = response.headers.get("Sunset")
             if sunset and span.is_recording():
+                # The uncompressed replay re-enters this handler for the same hop.
+                if _body_for_uncompressed_retry(request, response) is not None:
+                    return response
                 attributes = {"sunset_date": sunset}
                 for link in response.links.values():
                     if "sunset" in link.get("rel", "").lower().split() and link.get("url"):

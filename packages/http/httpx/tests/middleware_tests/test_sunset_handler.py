@@ -7,7 +7,13 @@ import pytest
 
 import httpx
 from kiota_http.kiota_client_factory import KiotaClientFactory
-from kiota_http.middleware import REQUEST_OPTIONS_KEY, RetryHandler, SunsetHandler
+from kiota_http.middleware import (
+    REQUEST_OPTIONS_KEY,
+    CompressionHandler,
+    RedirectHandler,
+    RetryHandler,
+    SunsetHandler,
+)
 from kiota_http.middleware.options import SunsetHandlerOption
 
 SUNSET_DATE = "Sat, 31 Dec 2033 23:59:59 GMT"
@@ -72,6 +78,34 @@ async def test_only_final_response_of_retried_request_reports_sunset(span_export
         for event in span.events if event.name == "com.microsoft.kiota.sunset_header_received"
     ]
     assert dates == [SUNSET_DATE]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("final_status", [200, 415])
+async def test_sunset_ignores_only_discarded_compression_response(span_exporter, final_status):
+    redirect_date = "Wed, 31 Dec 2031 23:59:59 GMT"
+    redirect_headers = {"Location": "/new", "Sunset": redirect_date}
+    responses = iter(
+        [
+            httpx.Response(307, headers=redirect_headers),
+            httpx.Response(415, headers={"Sunset": "Fri, 31 Dec 2032 23:59:59 GMT"}),
+            httpx.Response(final_status, headers={"Sunset": SUNSET_DATE}),
+        ]
+    )
+    middleware = [CompressionHandler(), RedirectHandler(), SunsetHandler(), RetryHandler()]
+    transport = httpx.MockTransport(lambda request: next(responses))
+    pipeline = KiotaClientFactory.create_middleware_pipeline(middleware, transport)
+
+    result = await pipeline.send(httpx.Request("POST", "https://example.org", content=b"body"))
+
+    assert result.status_code == final_status
+    assert result.request.url.path == "/new"
+    assert "Content-Encoding" not in result.request.headers
+    dates = [
+        event.attributes["sunset_date"] for span in span_exporter.get_finished_spans()
+        for event in span.events if event.name == "com.microsoft.kiota.sunset_header_received"
+    ]
+    assert dates == [redirect_date, SUNSET_DATE]
 
 
 @pytest.mark.asyncio
