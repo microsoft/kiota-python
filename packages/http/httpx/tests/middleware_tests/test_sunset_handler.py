@@ -7,7 +7,7 @@ import pytest
 
 import httpx
 from kiota_http.kiota_client_factory import KiotaClientFactory
-from kiota_http.middleware import REQUEST_OPTIONS_KEY, SunsetHandler
+from kiota_http.middleware import REQUEST_OPTIONS_KEY, RetryHandler, SunsetHandler
 from kiota_http.middleware.options import SunsetHandlerOption
 
 SUNSET_DATE = "Sat, 31 Dec 2033 23:59:59 GMT"
@@ -48,6 +48,30 @@ async def test_default_pipeline_records_sunset(span_exporter, link, expected_lin
     if expected_link:
         expected["sunset_link"] = expected_link
     assert dict(event.attributes) == expected
+
+
+@pytest.mark.asyncio
+async def test_only_final_response_of_retried_request_reports_sunset(span_exporter, mocker):
+    mocker.patch.object(RetryHandler, "get_delay_time", return_value=0)
+    responses = iter(
+        [
+            httpx.Response(503, headers={"Sunset": "Fri, 31 Dec 2032 23:59:59 GMT"}),
+            httpx.Response(200, headers={"Sunset": SUNSET_DATE}),
+        ]
+    )
+    transport = httpx.MockTransport(lambda request: next(responses))
+    pipeline = KiotaClientFactory.create_middleware_pipeline(
+        KiotaClientFactory.get_default_middleware(None), transport
+    )
+
+    result = await pipeline.send(httpx.Request("GET", "https://example.org"))
+
+    assert result.status_code == 200
+    dates = [
+        event.attributes["sunset_date"] for span in span_exporter.get_finished_spans()
+        for event in span.events if event.name == "com.microsoft.kiota.sunset_header_received"
+    ]
+    assert dates == [SUNSET_DATE]
 
 
 @pytest.mark.asyncio

@@ -150,8 +150,9 @@ class KiotaClientFactory:
 
         return [
             url_replace_handler, parameters_name_decoding_handler, user_agent_handler,
-            redirect_handler, retry_handler, headers_inspection_handler, body_inspection_handler,
-            KiotaClientFactory._create_sunset_handler(options)
+            redirect_handler,
+            KiotaClientFactory._create_sunset_handler(options), retry_handler,
+            headers_inspection_handler, body_inspection_handler
         ]
 
     @staticmethod

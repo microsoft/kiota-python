@@ -18,9 +18,10 @@ pip install microsoft-kiota-http
 ```
 
 The default middleware runs in this outbound order: URL replacement, query parameter
-name decoding, User-Agent, redirect, retry, headers inspection, body inspection, and Sunset telemetry.
+name decoding, User-Agent, redirect, Sunset telemetry, retry, headers inspection, and body inspection.
 The first three handlers prepare the initial request; redirect targets are not rewritten.
-Each redirect hop has its own retry budget, and inspection runs on every attempt.
+Each redirect hop has its own retry budget. Inspection runs on every attempt,
+while Sunset telemetry sees only the final response for each hop.
 For a custom pipeline with request compression, put `CompressionHandler` after
 `UserAgentHandler` and before `RedirectHandler` and `RetryHandler` so requests can reuse
 the compressed body. If a hop rejects the compressed body with HTTP 415, only that
