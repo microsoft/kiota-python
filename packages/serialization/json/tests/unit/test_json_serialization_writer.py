@@ -1,5 +1,6 @@
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -460,3 +461,23 @@ def test_timedelta_writer_rejects_native_wire_string():
 def test_timedelta_writer_rejects_below_native_range():
     with pytest.raises(ValueError, match="Invalid timedelta string"):
         JsonSerializationWriter().write_timedelta_value("duration", "-P999999999DT1S")
+
+
+def test_write_non_parsable_object_value_encodes_its_attributes():
+    attributes = SimpleNamespace(
+        created=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        id=UUID("8f841f30-e6e3-439a-a812-ebd369559c36"),
+        nested=SimpleNamespace(day=date(2024, 1, 2)),
+    )
+    writer = JsonSerializationWriter()
+    writer.write_additional_data_value({"info": attributes})
+
+    assert json.loads(writer.get_serialized_content()) == {
+        "info": {
+            "created": "2024-01-01T00:00:00+00:00",
+            "id": "8f841f30-e6e3-439a-a812-ebd369559c36",
+            "nested": {
+                "day": "2024-01-02"
+            },
+        }
+    }
