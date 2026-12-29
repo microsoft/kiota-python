@@ -26,6 +26,11 @@ class EmptyStatus(str, Enum):
     pass
 
 
+class Flag(Enum):
+    On = True
+    Off = False
+
+
 class IntState(IntEnum):
     Negative = -1
     Pending = 0
@@ -111,3 +116,9 @@ def test_int_enum_unknown_number_returns_none():
 def test_boolean_does_not_match_int_enum():
     node = JsonParseNodeFactory().get_root_parse_node("application/json", b"true")
     assert node.get_enum_value(IntState) is None
+
+
+@pytest.mark.parametrize("raw", [b"1", b"0"])
+def test_number_does_not_match_boolean_enum_member(raw):
+    node = JsonParseNodeFactory().get_root_parse_node("application/json", raw)
+    assert node.get_enum_value(Flag) is None
