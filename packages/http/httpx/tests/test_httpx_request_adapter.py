@@ -4,6 +4,7 @@ import warnings
 from datetime import date, datetime, time, timedelta, timezone
 from unittest.mock import AsyncMock, Mock, call, patch
 from urllib.parse import unquote
+from uuid import UUID
 
 import httpx
 import pytest
@@ -566,8 +567,9 @@ async def test_send_primitive_async(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("response_type", ["bytes", bytes])
 async def test_send_primitive_async_bytes(
-    request_adapter, request_info, mock_primitive_response_bytes, mock_primitive
+    request_adapter, request_info, mock_primitive_response_bytes, mock_primitive, response_type
 ):
     request_adapter.get_http_response_message = AsyncMock(
         return_value=mock_primitive_response_bytes
@@ -578,8 +580,9 @@ async def test_send_primitive_async_bytes(
         resp.headers.get("content-type") ==
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )
-    final_result = await request_adapter.send_primitive_async(request_info, "bytes", {})
+    final_result = await request_adapter.send_primitive_async(request_info, response_type, {})
     assert final_result == b"Hello World"
+    request_adapter.get_root_parse_node.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -594,12 +597,20 @@ async def test_send_primitive_async_bytes(
         ("datetime.date", "get_date_value", date(2024, 2, 3)),
         ("datetime.time", "get_time_value", time(4, 5, 6)),
         ("datetime.timedelta", "get_timedelta_value", timedelta(hours=1, minutes=30)),
+        (str, "get_str_value", "hello"),
+        (int, "get_int_value", 42),
+        (bool, "get_bool_value", False),
+        (float, "get_float_value", 1.5),
+        (UUID, "get_uuid_value", UUID(int=1)),
+        (datetime, "get_datetime_value", datetime(2024, 2, 3, 4, 5, 6, tzinfo=timezone.utc)),
+        (date, "get_date_value", date(2024, 2, 3)),
+        (time, "get_time_value", time(4, 5, 6)),
+        (timedelta, "get_timedelta_value", timedelta(hours=1)),
     ],
 )
-async def test_send_primitive_async_date_and_time_types(
+async def test_send_primitive_async_response_types(
     request_adapter, request_info, mock_primitive_response, response_type, getter, expected
 ):
-    # Generated request builders pass the annotated type name, e.g. "datetime.date"
     root_node = Mock(spec=ParseNode)
     getattr(root_node, getter).return_value = expected
     request_adapter.get_http_response_message = AsyncMock(return_value=mock_primitive_response)
@@ -613,7 +624,7 @@ async def test_send_primitive_async_date_and_time_types(
 @pytest.mark.parametrize(
     "response_type, getter", [
         ("str", "get_str_value"), ("int", "get_int_value"), ("float", "get_float_value"),
-        ("bool", "get_bool_value"), ("datetime.date", "get_date_value")
+        ("bool", "get_bool_value"), ("datetime.date", "get_date_value"), (int, "get_int_value")
     ]
 )
 async def test_send_primitive_async_null_value_returns_none(

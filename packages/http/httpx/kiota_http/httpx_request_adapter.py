@@ -4,8 +4,9 @@ from __future__ import annotations
 import re
 import warnings
 from datetime import date, datetime, time, timedelta
-from typing import Any, Optional, TypeVar, Union
+from typing import Any, Optional, TypeVar, Union, overload
 from urllib import parse
+from uuid import UUID
 
 from kiota_abstractions.api_client_builder import (
     enable_backing_store_for_parse_node_factory,
@@ -327,18 +328,31 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
         finally:
             parent_span.end()
 
+    @overload
+    async def send_primitive_async(
+        self, request_info: RequestInformation, response_type: type[PrimitiveType],
+        error_map: Optional[dict[str, type[ParsableFactory]]]
+    ) -> Optional[PrimitiveType]:
+        ...
+
+    @overload
+    async def send_primitive_async(
+        self, request_info: RequestInformation, response_type: str,
+        error_map: Optional[dict[str, type[ParsableFactory]]]
+    ) -> Optional[ResponseType]:
+        ...
+
     async def send_primitive_async(  # pylint: disable=too-many-branches
         self,
         request_info: RequestInformation,
-        response_type: str,
+        response_type: Union[str, type[PrimitiveType]],
         error_map: Optional[dict[str, type[ParsableFactory]]],
     ) -> Optional[ResponseType]:
         """Excutes the HTTP request specified by the given RequestInformation and returns the
         deserialized primitive response model.
         Args:
             request_info (RequestInformation): the request info to execute.
-            response_type (str): the class name of the response model to deserialize the
-            response into.
+            response_type: the primitive class or the class name used by generated clients.
             error_map (dict[str, type[ParsableFactory]]): the error dict to use in case
             of a failed request.
 
@@ -365,31 +379,32 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
             if self._should_return_none(response):
                 return None
 
-            if response_type == "bytes":
+            if response_type in ("bytes", bytes):
                 return response.content  # type: ignore
             _deserialized_span = self._start_local_tracing_span("get_root_parse_node", parent_span)
             try:
                 root_node = await self.get_root_parse_node(response, parent_span, parent_span)
                 if not root_node:
                     return None
-                value: Optional[Union[str, int, float, bool, datetime, date, time, timedelta,
+                value: Optional[Union[str, int, float, bool, datetime, date, time, timedelta, UUID,
                                       bytes]] = None
-                if response_type == "str":
+                if response_type in ("str", str):
                     value = root_node.get_str_value()
-                elif response_type == "int":
+                elif response_type in ("int", int):
                     value = root_node.get_int_value()
-                elif response_type == "float":
+                elif response_type in ("float", float):
                     value = root_node.get_float_value()
-                elif response_type == "bool":
+                elif response_type in ("bool", bool):
                     value = root_node.get_bool_value()
-                # generated request builders pass "datetime.datetime", "datetime.date", etc.
-                elif response_type in ("datetime", "datetime.datetime"):
+                elif response_type is UUID:
+                    value = root_node.get_uuid_value()
+                elif response_type in ("datetime", "datetime.datetime", datetime):
                     value = root_node.get_datetime_value()
-                elif response_type == "datetime.date":
+                elif response_type in ("datetime.date", date):
                     value = root_node.get_date_value()
-                elif response_type == "datetime.time":
+                elif response_type in ("datetime.time", time):
                     value = root_node.get_time_value()
-                elif response_type == "datetime.timedelta":
+                elif response_type in ("datetime.timedelta", timedelta):
                     value = root_node.get_timedelta_value()
                 else:
                     exc = TypeError(
