@@ -14,6 +14,7 @@ from kiota_http.middleware import (
     ParametersNameDecodingHandler,
     RedirectHandler,
     RetryHandler,
+    SunsetHandler,
     UrlReplaceHandler,
 )
 from kiota_http.middleware.options import (
@@ -146,6 +147,7 @@ def test_get_default_middleware():
         RetryHandler,
         HeadersInspectionHandler,
         BodyInspectionHandler,
+        SunsetHandler,
     ]
 
 
@@ -170,7 +172,7 @@ def test_get_default_middleware_with_options():
 
     middleware = KiotaClientFactory.get_default_middleware(options=options)
 
-    assert len(middleware) == 7
+    assert len(middleware) == 8
     assert isinstance(middleware[3], RedirectHandler)
     assert middleware[3].options.should_redirect is False
     assert isinstance(middleware[4], RetryHandler)
