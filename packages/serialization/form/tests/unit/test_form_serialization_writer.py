@@ -515,3 +515,14 @@ def test_writer_is_usable_after_rejecting_nested_object():
         writer.write_object_value("person", _Person())
     writer.write_object_value("address", _Address())
     assert writer.get_serialized_content() == b"address=city=Paris+%26+Co&zip=75001"
+
+
+def test_write_collection_of_primitive_values_keeps_enum_members():
+
+    class Color(Enum):
+        RED = "red"
+
+    writer = FormSerializationWriter()
+    writer.write_additional_data_value({"tags": [Color.RED, "blue"]})
+
+    assert writer.get_serialized_content() == b"tags=red&tags=blue"
