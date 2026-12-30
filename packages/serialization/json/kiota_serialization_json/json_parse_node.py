@@ -187,6 +187,11 @@ class JsonParseNode(ParseNode):
         """
         if self._json_node is None:
             return None
+        if isinstance(self._json_node, (int, float)) and not isinstance(self._json_node, bool):
+            # IntEnum values are written as JSON numbers, so match them before stringifying.
+            for member in cast(type[K], enum_class):
+                if not isinstance(member.value, bool) and member.value == self._json_node:
+                    return member
         raw_key = str(self._json_node)
         for member in cast(type[K], enum_class):
             if member.value == raw_key:
