@@ -11,7 +11,7 @@ from kiota_abstractions.request_option import RequestOption
 
 import httpx
 
-from .middleware import REQUEST_OPTIONS_KEY, BaseMiddleware
+from .middleware import REQUEST_OPTIONS_KEY, BaseMiddleware, SendRequest, _wrap_claims_replay
 from .options import HeadersInspectionHandlerOption
 
 HEADERS_INSPECTION_KEY = "com.microsoft.kiota.handler.headers_inspection.enable"
@@ -55,14 +55,34 @@ class HeadersInspectionHandler(BaseMiddleware):
         try:
             span.set_attribute(HEADERS_INSPECTION_KEY, True)
 
-            if current_options and current_options.inspect_request_headers:
-                self._capture_headers(request.headers, current_options.request_headers)
-            response = await super().send(request, transport)
-            if current_options and current_options.inspect_response_headers:
-                self._capture_headers(response.headers, current_options.response_headers)
+            send_next = super().send
+
+            async def send(current: httpx.Request) -> httpx.Response:
+                return await send_next(current, transport)
+
+            async def inspect(current: httpx.Request, sender: SendRequest) -> httpx.Response:
+                current_options.request_headers.clear()
+                current_options.response_headers.clear()
+                return await self._inspect(current, sender, current_options)
+
+            response = await self._inspect(request, send, current_options)
+            _wrap_claims_replay(response, inspect)
             return response
         finally:
             span.end()
+
+    async def _inspect(
+        self,
+        request: httpx.Request,
+        send: SendRequest,
+        current_options: HeadersInspectionHandlerOption,
+    ) -> httpx.Response:
+        if current_options.inspect_request_headers:
+            self._capture_headers(request.headers, current_options.request_headers)
+        response = await send(request)
+        if current_options.inspect_response_headers:
+            self._capture_headers(response.headers, current_options.response_headers)
+        return response
 
     def _capture_headers(
         self, source_headers: httpx.Headers, target_collection: HeadersCollection

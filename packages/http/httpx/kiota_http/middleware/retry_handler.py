@@ -11,7 +11,7 @@ from opentelemetry.semconv.attributes.http_attributes import HTTP_RESPONSE_STATU
 
 import httpx
 
-from .middleware import REQUEST_OPTIONS_KEY, BaseMiddleware
+from .middleware import REQUEST_OPTIONS_KEY, BaseMiddleware, SendRequest, _wrap_claims_replay
 from .options import RetryHandlerOption
 
 RETRY_ATTEMPT = "Retry-Attempt"
@@ -86,9 +86,27 @@ class RetryHandler(BaseMiddleware):
         """
         Sends the http request object to the next middleware or retries the request if necessary.
         """
+        current_options = self._get_current_options(request)
+        request_options = request.extensions.get(REQUEST_OPTIONS_KEY)
+        send_next = super().send
+
+        async def send(current: httpx.Request) -> httpx.Response:
+            return await send_next(current, transport)
+
+        async def replay(current: httpx.Request, sender: SendRequest) -> httpx.Response:
+            if request_options is not None:
+                current.extensions[REQUEST_OPTIONS_KEY] = request_options
+            return await self._send_with_retry(current, sender, current_options)
+
+        response = await self._send_with_retry(request, send, current_options)
+        _wrap_claims_replay(response, replay)
+        return response
+
+    async def _send_with_retry(
+        self, request: httpx.Request, send: SendRequest, current_options: RetryHandlerOption
+    ) -> httpx.Response:
         response = None
         _span = self._create_observability_span(request, "RetryHandler_send")
-        current_options = self._get_current_options(request)
         request_options = request.extensions.get(REQUEST_OPTIONS_KEY)
         _span.set_attribute("com.microsoft.kiota.handler.retry.enable", True)
         _span.end()
@@ -98,7 +116,7 @@ class RetryHandler(BaseMiddleware):
         retry_count = checkpoint.counts.pop(id(self), 0) if checkpoint and checkpoint.resume else 0
 
         while retry_valid:
-            response = await super().send(request, transport)
+            response = await send(request)
             _retry_span = self._create_observability_span(
                 request, f"RetryHandler_send - attempt {retry_count}"
             )
@@ -127,7 +145,7 @@ class RetryHandler(BaseMiddleware):
             _retry_span.end()
             break
         if response is None:
-            response = await super().send(request, transport)
+            response = await send(request)
         if checkpoint is not None and not checkpoint.resume:
             checkpoint.counts[id(self)] = retry_count
         return response

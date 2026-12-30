@@ -13,6 +13,7 @@ from kiota_abstractions.api_client_builder import (
 )
 from kiota_abstractions.api_error import APIError
 from kiota_abstractions.authentication import AuthenticationProvider
+from kiota_abstractions.method import Method
 from kiota_abstractions.request_adapter import PrimitiveType, RequestAdapter, ResponseType
 from kiota_abstractions.request_information import RequestInformation
 from kiota_abstractions.serialization import (
@@ -46,6 +47,12 @@ from kiota_http.middleware.parameters_name_decoding_handler import ParametersNam
 from ._version import VERSION
 from .kiota_client_factory import KiotaClientFactory
 from .middleware import REQUEST_OPTIONS_KEY, ParametersNameDecodingHandler
+from .middleware.async_kiota_transport import CLAIMS_REPLAY_KEY, RESPONSE_REQUEST_URL_KEY
+from .middleware.middleware import (
+    CLAIMS_REPLAY_INSPECTION_KEY,
+    RESPONSE_REQUEST_KEY,
+    _is_native_transport,
+)
 from .middleware.options import ParametersNameDecodingHandlerOption, ResponseHandlerOption
 from .observability_options import ObservabilityOptions
 
@@ -654,9 +661,13 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
             request = self.get_request_from_request_information(
                 request_info, _get_http_resp_span, parent_span
             )
+            request_url = request.url
             resp = await self._http_client.send(request)
             if not resp:
                 raise ResponseError("Unable to get response from request")
+            resp = await self.retry_cae_response_if_required(
+                resp, request_info, claims, request_url=request_url
+            )
             parent_span.set_attribute(HTTP_RESPONSE_STATUS_CODE, resp.status_code)
             if http_version := resp.http_version:
                 parent_span.set_attribute(NETWORK_PROTOCOL_NAME, http_version)
@@ -668,35 +679,105 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
                 parent_span.set_attribute("http.response.header.content-type", content_type)
         finally:
             _get_http_resp_span.end()
-        return await self.retry_cae_response_if_required(resp, request_info, claims)
+        return resp
 
     async def retry_cae_response_if_required(
-        self, resp: httpx.Response, request_info: RequestInformation, claims: str
+        self,
+        resp: httpx.Response,
+        request_info: RequestInformation,
+        claims: str,
+        *,
+        request_url: Optional[httpx.URL] = None,
     ) -> httpx.Response:
         parent_span = self.start_tracing_span(request_info, "retry_cae_response_if_required")
         try:
-            if (
-                resp.status_code == 401
-                and not claims  # previous claims exist. Means request has already been retried
-                and resp.headers.get(self.RESPONSE_AUTH_HEADER)
-            ):
-                auth_header_value = resp.headers.get(self.RESPONSE_AUTH_HEADER)
-                if auth_header_value.casefold().startswith(
-                    self.BEARER_AUTHENTICATION_SCHEME.casefold()
-                ):
-                    claims_match = re.search('claims="([^"]+)"', auth_header_value)
-                    if not claims_match:
-                        return resp
-                    response_claims = claims_match.group(1)
-                    parent_span.add_event(AUTHENTICATE_CHALLENGED_EVENT_KEY)
-                    parent_span.set_attribute("http.retry_count", 1)
-                    return await self.get_http_response_message(
-                        request_info, parent_span, response_claims
-                    )
+            if resp.status_code != 401 or claims:
                 return resp
-            return resp
+            challenge = resp.headers.get(self.RESPONSE_AUTH_HEADER, "")
+            if not challenge.casefold().startswith(self.BEARER_AUTHENTICATION_SCHEME.casefold()):
+                return resp
+            claims_match = re.search('claims="([^"]+)"', challenge)
+            if not claims_match:
+                return resp
+            request = self._get_claims_replay(resp, request_info, request_url)
+            if request is None:
+                return resp
+            parent_span.add_event(AUTHENTICATE_CHALLENGED_EVENT_KEY)
+            parent_span.set_attribute("http.retry_count", 1)
+            replay_response = await self._send_claims_replay(request, claims_match.group(1))
+            return resp if replay_response is None else replay_response
         finally:
             parent_span.end()
+
+    def _get_claims_replay(
+        self, resp: httpx.Response, request_info: RequestInformation,
+        request_url: Optional[httpx.URL]
+    ) -> Optional[httpx.Request]:
+        try:
+            if RESPONSE_REQUEST_KEY in resp.extensions:
+                request = resp.extensions[RESPONSE_REQUEST_KEY]
+            else:
+                request = resp.request
+                if not _is_native_transport(self._http_client._transport_for_url(request.url)):
+                    return None
+            if request_url is None:
+                request_url = httpx.URL(request_info.url)
+        except (RuntimeError, ValueError, httpx.InvalidURL):
+            return None
+        if not isinstance(request, httpx.Request):
+            return None
+        url = request.url
+        if (
+            resp.extensions.get(RESPONSE_REQUEST_URL_KEY, url) != url
+            or request_url.scheme not in ("http", "https") or not request_url.host
+            or (request_url.scheme, request_url.host, request_url.port)
+            != (url.scheme, url.host, url.port) or not isinstance(request.stream, httpx.ByteStream)
+        ):
+            return None
+        # ByteStream also covers buffered bodies carried through either redirect handler.
+        return httpx.Request(
+            request.method,
+            url,
+            headers=request.headers,
+            stream=request.stream,
+            extensions={
+                **request.extensions, CLAIMS_REPLAY_KEY:
+                True,
+                CLAIMS_REPLAY_INSPECTION_KEY:
+                tuple(reversed(resp.extensions.get(CLAIMS_REPLAY_INSPECTION_KEY, ())))
+            },
+        )
+
+    async def _send_claims_replay(self, request: httpx.Request,
+                                  claims: str) -> Optional[httpx.Response]:
+        info = RequestInformation()
+        info.url = str(request.url)
+        try:
+            info.http_method = Method(request.method)
+        except ValueError:
+            pass
+        info.content = request.read()
+        request.headers.pop("Authorization", None)
+        info.headers.add_all(dict(request.headers))
+        # Keep the native header values unless authentication changes them.
+        before = {key: values.copy() for key, values in info.headers.get_all().items()}
+        await self._authentication_provider.authenticate_request(info, {self.CLAIMS_KEY: claims})
+        try:
+            authenticated_url = httpx.URL(info.url)
+        except (ValueError, httpx.InvalidURL):
+            return None
+        url = request.url
+        if (url.scheme, url.host, url.port
+            ) != (authenticated_url.scheme, authenticated_url.host, authenticated_url.port):
+            return None
+        request.url = authenticated_url
+        after = info.headers.get_all()
+        for key in before.keys() - after.keys():
+            request.headers.pop(key, None)
+        for key, values in after.items():
+            if before.get(key) != values:
+                request.headers[key] = ", ".join(sorted(values))
+        return await self._http_client.send(request, auth=None, follow_redirects=False)
 
     def get_response_handler(self, request_info: RequestInformation) -> Any:
         response_handler_option = request_info.request_options.get(ResponseHandlerOption.get_key())
