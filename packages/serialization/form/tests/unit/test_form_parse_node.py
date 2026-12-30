@@ -404,3 +404,36 @@ def test_timedelta_reader_rejects_native_wire_format(text):
 def test_negative_iso_duration_below_native_range():
     text = "-P999999999DT1S"
     assert FormParseNode("duration=" + text).get_child_node("duration").get_timedelta_value() is None
+
+
+@pytest.mark.parametrize("primitive_type", [str, int, float, bool, UUID, bytes])
+def test_get_collection_of_primitive_values_empty_root(primitive_type):
+    assert FormParseNode("").get_collection_of_primitive_values(primitive_type) == []
+
+
+def test_get_collection_of_primitive_values_empty_child():
+    node = FormParseNode("tags=&other=1")
+    tags_node = node.get_child_node("tags")
+    assert tags_node is not None
+    assert tags_node.get_collection_of_primitive_values(str) == []
+    other_node = node.get_child_node("other")
+    assert other_node is not None
+    assert other_node.get_int_value() == 1
+
+
+def test_get_collection_of_primitive_values_empty_validates_type():
+    with pytest.raises(Exception, match="Primitive type for deserialization cannot be null"):
+        FormParseNode("").get_collection_of_primitive_values(None)  # type: ignore[arg-type]
+    with pytest.raises(Exception, match="Encountered an unknown type during deserialization"):
+        FormParseNode("").get_collection_of_primitive_values(dict)  # type: ignore[type-var]
+
+
+def test_get_collection_of_enum_values_empty_root():
+    assert FormParseNode("").get_collection_of_enum_values(TestEnum) == []
+
+
+def test_get_collection_of_enum_values_empty_child():
+    node = FormParseNode("numbers=")
+    numbers_node = node.get_child_node("numbers")
+    assert numbers_node is not None
+    assert numbers_node.get_collection_of_enum_values(TestEnum) == []

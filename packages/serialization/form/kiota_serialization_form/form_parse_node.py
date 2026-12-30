@@ -139,6 +139,8 @@ class FormParseNode(ParseNode):
         converter = converters.get(primitive_type)
         if converter is None:
             raise Exception(f"Encountered an unknown type during deserialization {primitive_type}")
+        if not self._raw_value:
+            return []
         values = self._raw_value.split(',')
         return [
             converter(unquote_plus(item)) for item in values  # type: ignore[misc]
@@ -152,15 +154,15 @@ class FormParseNode(ParseNode):
         Returns:
             list[K]: The collection of enum values
         """
+        if not self._raw_value:
+            return []
         values = self._raw_value.split(',')
-        if values:
-            return list(
-                map(
-                    lambda x: self._create_new_node(x).get_enum_value(enum_class),  # type: ignore
-                    values
-                )
+        return list(
+            map(
+                lambda x: self._create_new_node(x).get_enum_value(enum_class),  # type: ignore
+                values
             )
-        return []
+        )
 
     def get_enum_value(self, enum_class: K) -> Optional[K]:
         """Gets the enum value of the node
