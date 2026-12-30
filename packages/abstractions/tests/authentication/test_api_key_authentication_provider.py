@@ -204,3 +204,27 @@ async def test_authenticate_request_none_request_raises():
     provider = ApiKeyAuthenticationProvider(KeyLocation.Header, "key", "param")
     with pytest.raises(ValueError, match="request can not be empty"):
         await provider.authenticate_request(None)
+
+
+@pytest.mark.asyncio
+async def test_query_parameter_keeps_existing_query_as_is():
+    provider = ApiKeyAuthenticationProvider(KeyLocation.QueryParameter, "test_key_string", "api_key")
+    request = RequestInformation()
+    request.url = "https://example.com/users?id=1&id=2&$filter=name%20eq%20'a'&flag&api%5Fkey=old"
+
+    await provider.authenticate_request(request)
+
+    assert request.url == (
+        "https://example.com/users?id=1&id=2&$filter=name%20eq%20'a'&flag&api_key=test_key_string"
+    )
+
+
+@pytest.mark.asyncio
+async def test_query_parameter_keeps_empty_query_components():
+    provider = ApiKeyAuthenticationProvider(KeyLocation.QueryParameter, "test_key_string", "api_key")
+    request = RequestInformation()
+    request.url = "https://example.com/users?id=1&&id=2&"
+
+    await provider.authenticate_request(request)
+
+    assert request.url == "https://example.com/users?id=1&&id=2&&api_key=test_key_string"
