@@ -14,7 +14,6 @@ T = TypeVar("T")
 U = TypeVar("U", bound=Parsable)
 K = TypeVar("K", bound=Enum)
 PRIMITIVE_TYPES = [bool, str, int, float, UUID, datetime, timedelta, date, time, bytes]
-PRIMITIVE_TYPES_WITH_ENUM = PRIMITIVE_TYPES + [Enum]
 
 
 class FormSerializationWriter(SerializationWriter):
@@ -140,7 +139,9 @@ class FormSerializationWriter(SerializationWriter):
         """
         if key and values:
             for val in values:
-                if type(val) in PRIMITIVE_TYPES_WITH_ENUM:
+                if isinstance(val, Enum):
+                    self.write_enum_value(key, val)
+                elif type(val) in PRIMITIVE_TYPES:
                     method = getattr(self, f'write_{type(val).__name__.lower()}_value')
                     method(key, val)
 
