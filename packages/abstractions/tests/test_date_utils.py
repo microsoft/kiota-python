@@ -116,7 +116,9 @@ def test_parse_timedelta_string_out_of_range(text: str):
         parse_timedelta_string(text)
 
 
-@pytest.mark.parametrize("text", ["P", "PT", "P1WT0S", "P1WT0H", "P1W0D"])
+@pytest.mark.parametrize(
+    "text", ["P", "PT", "P1WT0S", "P1WT0H", "P1W0D", "P1DT", "P1WT", "P1YT", "P1MT", "P0DT", "P1.5DT"]
+)
 def test_parse_timedelta_from_iso_format_invalid_components_raises(text: str):
     with pytest.raises(ValueError):
         parse_timedelta_from_iso_format(text)
@@ -126,3 +128,21 @@ def test_parse_timedelta_from_iso_format_invalid_components_raises(text: str):
 def test_parse_timedelta_from_iso_format_zero_durations(text: str):
     result = parse_timedelta_from_iso_format(text)
     assert result.total_seconds() == 0
+
+
+@pytest.mark.parametrize(
+    "text, expected", [
+        ("P1D", timedelta(days=1)), ("P1W", timedelta(weeks=1)),
+        ("P1DT0H", timedelta(days=1)), ("P1DT0M", timedelta(days=1)),
+        ("P1DT0S", timedelta(days=1))
+    ]
+)
+def test_parse_timedelta_from_iso_format_complete_date_and_time(text, expected):
+    assert parse_timedelta_from_iso_format(text) == expected
+
+
+@pytest.mark.parametrize("text", ["P1DT", "P1WT"])
+def test_legacy_timedelta_parser_rejects_empty_time_section(text):
+    with pytest.warns(DeprecationWarning):
+        with pytest.raises(ValueError):
+            parse_timedelta_string(text)
