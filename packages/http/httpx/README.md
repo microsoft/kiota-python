@@ -18,14 +18,25 @@ pip install microsoft-kiota-http
 ```
 
 The default middleware runs in this outbound order: URL replacement, query parameter
-name decoding, User-Agent, redirect, retry, headers inspection, and body inspection.
+name decoding, User-Agent, redirect, Sunset telemetry, retry, headers inspection, and body inspection.
 The first three handlers prepare the initial request; redirect targets are not rewritten.
-Each redirect hop has its own retry budget, and inspection runs on every attempt.
+Each redirect hop has its own retry budget. Inspection runs on every attempt,
+while Sunset telemetry sees only the final response for each hop.
 For a custom pipeline with request compression, put `CompressionHandler` after
 `UserAgentHandler` and before `RedirectHandler` and `RetryHandler` so requests can reuse
 the compressed body. If a hop rejects the compressed body with HTTP 415, only that
 hop is replayed uncompressed with its remaining retry budget. A bodyless redirect
 is not replayed. HTTPX handles response decompression.
+
+When a response includes a [Sunset header](https://www.rfc-editor.org/rfc/rfc8594),
+the default pipeline records a `com.microsoft.kiota.sunset_header_received` event
+with the advertised date and, if present, the target of the sunset link.
+The handler does not follow the link or record the request URL.
+
+To opt out, pass `SunsetHandlerOption(enabled=False)` from `kiota_http.middleware.options`
+to `RequestInformation.add_request_options` in a list. For a client-wide default,
+pass `options={option.get_key(): option}` to `KiotaClientFactory.create_with_default_middleware`.
+A request option overrides the client default for that request.
 
 ## Contributing
 

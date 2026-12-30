@@ -44,17 +44,14 @@ def _carry_compressed_body(source: httpx.Request, target: httpx.Request) -> None
         _track_hop_retries(target)
 
 
-async def _uncompressed_retry(
-    request: httpx.Request,
-    response: httpx.Response,
-    request_options: Optional[dict[str, object]],
-    retry_attempt: Optional[str],
-) -> Optional[httpx.Request]:
+def _body_for_uncompressed_retry(request: httpx.Request,
+                                 response: httpx.Response) -> Optional[_CompressedBody]:
+    """Return the original body only for a rejected request that will be replayed."""
     if response.status_code != CompressionHandler.UNSUPPORTED_MEDIA_TYPE:
         return None
     body_ref: Optional[ReferenceType[_CompressedBody]]
     body_ref = getattr(request, _COMPRESSED_BODY_ATTR, None)
-    body = body_ref() if body_ref is not None else None
+    body: Optional[_CompressedBody] = body_ref() if body_ref is not None else None
     if body is None:
         return None
     try:
@@ -62,6 +59,18 @@ async def _uncompressed_retry(
     except RuntimeError:
         return None
     if actual_request is not request or not body.matches(request):
+        return None
+    return body
+
+
+async def _uncompressed_retry(
+    request: httpx.Request,
+    response: httpx.Response,
+    request_options: Optional[dict[str, object]],
+    retry_attempt: Optional[str],
+) -> Optional[httpx.Request]:
+    body = _body_for_uncompressed_retry(request, response)
+    if body is None:
         return None
 
     headers = request.headers.copy()

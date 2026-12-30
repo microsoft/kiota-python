@@ -17,6 +17,7 @@ from .middleware import (
     ParametersNameDecodingHandler,
     RedirectHandler,
     RetryHandler,
+    SunsetHandler,
     UrlReplaceHandler,
 )
 from .middleware.options import (
@@ -25,6 +26,7 @@ from .middleware.options import (
     ParametersNameDecodingHandlerOption,
     RedirectHandlerOption,
     RetryHandlerOption,
+    SunsetHandlerOption,
     UrlReplaceHandlerOption,
 )
 
@@ -148,8 +150,15 @@ class KiotaClientFactory:
 
         return [
             url_replace_handler, parameters_name_decoding_handler, user_agent_handler,
-            redirect_handler, retry_handler, headers_inspection_handler, body_inspection_handler
+            redirect_handler,
+            KiotaClientFactory._create_sunset_handler(options), retry_handler,
+            headers_inspection_handler, body_inspection_handler
         ]
+
+    @staticmethod
+    def _create_sunset_handler(options: Optional[dict[str, RequestOption]]) -> SunsetHandler:
+        option = options.get(SunsetHandlerOption.get_key()) if options else None
+        return SunsetHandler(options=option if isinstance(option, SunsetHandlerOption) else None)
 
     @staticmethod
     def create_middleware_pipeline(

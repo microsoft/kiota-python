@@ -6,6 +6,7 @@ from .middleware import PARENT_SPAN_KEY, REQUEST_OPTIONS_KEY, BaseMiddleware, Mi
 from .parameters_name_decoding_handler import ParametersNameDecodingHandler
 from .redirect_handler import RedirectHandler
 from .retry_handler import RetryHandler
+from .sunset_handler import SunsetHandler
 from .url_replace_handler import UrlReplaceHandler
 from .user_agent_handler import UserAgentHandler
 
@@ -21,6 +22,7 @@ __all__ = [
     "ParametersNameDecodingHandler",
     "RedirectHandler",
     "RetryHandler",
+    "SunsetHandler",
     "UrlReplaceHandler",
     "UserAgentHandler",
 ]

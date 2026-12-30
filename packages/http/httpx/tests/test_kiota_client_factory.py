@@ -14,6 +14,7 @@ from kiota_http.middleware import (
     ParametersNameDecodingHandler,
     RedirectHandler,
     RetryHandler,
+    SunsetHandler,
     UrlReplaceHandler,
 )
 from kiota_http.middleware.options import (
@@ -77,7 +78,9 @@ def test_create_with_default_middleware_options():
     pipeline = client._transport.pipeline
     redirect_handler = pipeline._first_middleware.next.next.next
     assert isinstance(redirect_handler, RedirectHandler)
-    retry_handler = redirect_handler.next
+    sunset_handler = redirect_handler.next
+    assert isinstance(sunset_handler, SunsetHandler)
+    retry_handler = sunset_handler.next
     assert isinstance(retry_handler, RetryHandler)
     assert retry_handler.options.max_retry == retry_options.max_retry
 
@@ -143,6 +146,7 @@ def test_get_default_middleware():
         ParametersNameDecodingHandler,
         UserAgentHandler,
         RedirectHandler,
+        SunsetHandler,
         RetryHandler,
         HeadersInspectionHandler,
         BodyInspectionHandler,
@@ -170,13 +174,13 @@ def test_get_default_middleware_with_options():
 
     middleware = KiotaClientFactory.get_default_middleware(options=options)
 
-    assert len(middleware) == 7
+    assert len(middleware) == 8
     assert isinstance(middleware[3], RedirectHandler)
     assert middleware[3].options.should_redirect is False
-    assert isinstance(middleware[4], RetryHandler)
-    assert middleware[4].options.max_retry == 7
-    assert isinstance(middleware[6], BodyInspectionHandler)
-    assert middleware[6].options.inspect_request_body is True
+    assert isinstance(middleware[5], RetryHandler)
+    assert middleware[5].options.max_retry == 7
+    assert isinstance(middleware[7], BodyInspectionHandler)
+    assert middleware[7].options.inspect_request_body is True
 
 
 @pytest.mark.asyncio
@@ -205,7 +209,10 @@ async def test_transforms_run_once_and_inspection_runs_per_attempt(redirect_stat
         i for i, handler in enumerate(middleware) if isinstance(handler, RetryHandler)
     )
     middleware[retry_index] = retry_handler
-    middleware.insert(retry_index - 1, CompressionHandler())
+    redirect_index = next(
+        i for i, handler in enumerate(middleware) if isinstance(handler, RedirectHandler)
+    )
+    middleware.insert(redirect_index, CompressionHandler())
     compress = mocker.spy(gzip, "compress")
     attempts = []
 
