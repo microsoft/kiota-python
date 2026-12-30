@@ -356,3 +356,77 @@ def test_completing_initialization_clears_a_resized_list():
     backing_store.is_initialization_completed = True
     backing_store.return_only_changed_values = True
     assert not backing_store.enumerate_()
+
+
+def test_replaced_model_is_tracked_and_old_model_is_detached():
+    backing_store = InMemoryBackingStore()
+    old = MockEntity(id="old")
+    current = MockEntity(id="current")
+    backing_store.set("manager", old)
+    backing_store.set("manager", current)
+    backing_store.is_initialization_completed = True
+
+    backing_store.return_only_changed_values = True
+    current.id = "current edited"
+    assert backing_store.get("manager") is current
+
+    backing_store.return_only_changed_values = False
+    old.id = "detached edited"
+    assert backing_store.get("manager") is current
+
+
+def test_clear_detaches_nested_models():
+    backing_store = InMemoryBackingStore()
+    manager = MockEntity(id="manager")
+    colleague = MockEntity(id="colleague")
+    backing_store.set("manager", manager)
+    backing_store.set("colleagues", [colleague])
+    backing_store.clear()
+
+    manager.id = "edited after clear"
+    colleague.id = "edited after clear"
+    assert backing_store.enumerate_() == []
+
+
+def test_items_of_a_replaced_list_are_detached():
+    backing_store = InMemoryBackingStore()
+    old_item = MockEntity(id="old")
+    new_item = MockEntity(id="new")
+    old_list = [old_item]
+    new_list = [new_item]
+    backing_store.set("colleagues", old_list)
+    backing_store.set("colleagues", new_list)
+    backing_store.is_initialization_completed = True
+
+    old_item.id = "detached edited"
+    assert backing_store.get("colleagues") is new_list
+    backing_store.return_only_changed_values = True
+    assert backing_store.get("colleagues") is None
+
+    new_item.id = "edited"
+    assert backing_store.get("colleagues") is new_list
+
+
+def test_model_moved_from_a_list_to_the_key_stays_the_stored_value():
+    backing_store = InMemoryBackingStore()
+    child = MockEntity(id="child")
+    backing_store.set("manager", [child])
+    backing_store.set("manager", child)
+    backing_store.is_initialization_completed = True
+
+    child.id = "edited"
+    assert backing_store.get("manager") is child
+
+
+def test_large_list_items_stay_attached_after_a_nested_edit():
+    backing_store = InMemoryBackingStore()
+    items = [MockEntity(id=str(i)) for i in range(50)]
+    backing_store.set("colleagues", items)
+    backing_store.is_initialization_completed = True
+    backing_store.return_only_changed_values = True
+
+    items[0].id = "edited"
+    assert backing_store.get("colleagues") is items
+    backing_store.is_initialization_completed = True
+    items[-1].id = "edited"
+    assert backing_store.get("colleagues") is items

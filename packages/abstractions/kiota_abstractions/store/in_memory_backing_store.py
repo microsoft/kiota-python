@@ -30,6 +30,8 @@ class InMemoryBackingStore(BackingStore[T], Generic[T]):
         self.__id = str(uuid4())
         self.__subscriptions: dict[str, Callable[[str, Any, Any], None]] = {}
         self.__store: dict[str, tuple[bool, T, Optional[_Collection]]] = {}
+        # Nested models this store subscribed to, per key, so they can be detached again
+        self.__attached: dict[str, list[BackedModel]] = {}
         self.__initialization_completed: bool = False
         self.__return_only_changed_values: bool = False
 
@@ -98,15 +100,20 @@ class InMemoryBackingStore(BackingStore[T], Generic[T]):
         collection = _Collection(value, len(value)) if isinstance(value, list) else None
         value_to_add = (self.is_initialization_completed, value, collection)
 
-        if key not in self.__store:
-            if isinstance(value, BackedModel) and value.backing_store:
-                # if its the first time adding a BackedModel property to the store, subscribe
-                # to its BackingStore and use the events to flag the property is "dirty"
+        attached = self.__attached.get(key, [])
+        held = {id(item) for item in value} if isinstance(value, list) else {id(value)}
+        self._detach(key, [model for model in attached if id(model) not in held])
+        if isinstance(value, BackedModel) and value.backing_store:
+            if not any(model is value for model in attached):
+                # if its the first time adding this BackedModel to the property, mark it
+                # initialized; nested edits then flag the property as "dirty"
                 value.backing_store.is_initialization_completed = True
-                value.backing_store.subscribe(
-                    lambda prop_key, old_val, new_val: self.set(key, value)
-                )
-        if isinstance(value, list):
+            # (re)subscribe so the callback stores this value, not a list it was in before
+            value.backing_store.subscribe(
+                lambda prop_key, old_val, new_val: self.set(key, value), self._subscription_id(key)
+            )
+            self.__attached[key] = [value]
+        elif isinstance(value, list):
             # if its a collection, subscribe to the collection's item BackingStores and use
             # the events to flag the collection property is "dirty"
             for item in value:
@@ -114,8 +121,13 @@ class InMemoryBackingStore(BackingStore[T], Generic[T]):
                     item.backing_store.is_initialization_completed = True
                     item.backing_store.subscribe(
                         lambda prop_key, old_val, new_val: self.set(key, value),
-                        f"{self.__id}:{key}"
+                        self._subscription_id(key)
                     )
+            self.__attached[key] = [
+                item for item in value if isinstance(item, BackedModel) and item.backing_store
+            ]
+        else:
+            self.__attached.pop(key, None)
 
         self.__store[key] = value_to_add
         for sub in list(self.__subscriptions):
@@ -184,7 +196,24 @@ class InMemoryBackingStore(BackingStore[T], Generic[T]):
 
     def clear(self) -> None:
         """Clears the store"""
+        for key, models in list(self.__attached.items()):
+            self._detach(key, models)
+        self.__attached.clear()
         self.__store.clear()
+
+    def _subscription_id(self, key: str) -> str:
+        """The id this store subscribes to the nested models of the given key with."""
+        return f"{self.__id}:{key}"
+
+    def _detach(self, key: str, models: list[BackedModel]) -> None:
+        """Stops listening to nested models that are no longer stored under the given key, so
+        edits to them don't mark the key changed or bring the old value back."""
+        subscription_id = self._subscription_id(key)
+        for model in models:
+            try:
+                model.backing_store.unsubscribe(subscription_id)
+            except KeyError:
+                pass
 
     def _ensure_collection_size_is_consistent(
         self, key: str, entry: T, collection: Optional[_Collection]
