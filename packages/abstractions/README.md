@@ -17,6 +17,32 @@ In order to use this library, install the package by running:
 pip install microsoft-kiota-abstractions
 ```
 
+### Serializing and deserializing models
+
+The `kiota_abstractions.serialization` module has shorthand functions to serialize and deserialize models. They use the default serialization factories, which are registered when you create a generated client. Without a client, install a serialization package such as `microsoft-kiota-serialization-json` and register its factories first:
+
+```python
+from kiota_abstractions.api_client_builder import register_default_deserializer, register_default_serializer
+from kiota_serialization_json.json_parse_node_factory import JsonParseNodeFactory
+from kiota_serialization_json.json_serialization_writer_factory import JsonSerializationWriterFactory
+
+register_default_serializer(JsonSerializationWriterFactory)
+register_default_deserializer(JsonParseNodeFactory)
+```
+
+Then, with `User` being a generated model:
+
+```python
+from kiota_abstractions.serialization import deserialize_from_json, serialize_to_json
+
+user = deserialize_from_json('{"displayName": "Megan"}', User)
+content = serialize_to_json(user)  # bytes
+```
+
+Use `serialize_collection_to_json` and `deserialize_collection_from_json` for lists of models, and `serialize`, `serialize_collection`, `deserialize` and `deserialize_collection` for other content types. The factory registered for a content type must support the operation: the form serializer, for example, does not support collections of models. A `MultipartBody` with model parts also needs its `request_adapter` set first.
+
+With the backing store enabled, models are written the same way as in a request: they can leave out unchanged values, and afterwards all their values are marked as unchanged.
+
 ## Contributing
 
 This project welcomes contributions and suggestions.  Most contributions require you to agree to a
