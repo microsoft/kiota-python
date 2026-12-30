@@ -396,11 +396,11 @@ class JsonSerializationWriter(SerializationWriter):
             raise ValueError("Invalid Json output")
 
         if self._has_root_value:
-            json_string = json.dumps(self.value)
+            json_string = json.dumps(self.value, default=self._encode_value)
             self.value = None
             self._has_root_value = False
         else:
-            json_string = json.dumps(self.writer)
+            json_string = json.dumps(self.writer, default=self._encode_value)
             self.writer.clear()
 
         stream = json_string.encode('utf-8')
@@ -520,6 +520,12 @@ class JsonSerializationWriter(SerializationWriter):
                 raise TypeError(
                     f"Encountered an unknown type during serialization {type(value)} with key {key}"
                 )
+
+    def _encode_value(self, value: Any) -> Any:
+        """Encodes a value nested in a non-parsable object that json cannot encode itself."""
+        temp_writer = self._create_new_writer()
+        temp_writer.write_any_value(None, value)
+        return temp_writer.value
 
     def _serialize_value(self, temp_writer: JsonSerializationWriter, value: U) -> None:
         if on_before := self.on_before_object_serialization:
