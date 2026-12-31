@@ -1,5 +1,5 @@
 from datetime import date, datetime, time, timedelta, timezone
-from enum import Enum
+from enum import Enum, IntEnum
 from urllib.parse import parse_qs, quote_plus
 from uuid import UUID
 
@@ -55,6 +55,43 @@ def test_primitive_collection_round_trips_repeated_encoded_fields():
     node = root.get_child_node("tags")
     assert node is not None
     assert node.get_collection_of_primitive_values(str) == values
+
+
+class Level(IntEnum):
+    LOW = 0
+    HIGH = 1
+
+
+@pytest.mark.parametrize("level", [Level.LOW, Level.HIGH])
+def test_int_enum_round_trip(level):
+    writer = FormSerializationWriter()
+    writer.write_enum_value("level", level)
+    node = FormParseNode(writer.get_serialized_content().decode()).get_child_node("level")
+    assert node.get_enum_value(Level) is level
+
+
+def test_int_enum_collection_round_trip():
+    writer = FormSerializationWriter()
+    writer.write_collection_of_enum_values("level", [Level.LOW, Level.HIGH])
+    node = FormParseNode(writer.get_serialized_content().decode()).get_child_node("level")
+    low, high = node.get_collection_of_enum_values(Level)
+    assert low is Level.LOW
+    assert high is Level.HIGH
+    assert FormParseNode("0,1").get_enum_value(Level) == [Level.LOW, Level.HIGH]
+
+
+def test_exact_string_enum_value_takes_precedence():
+    class Mixed(Enum):
+        NUMBER = 1
+        TEXT = "1"
+
+    assert FormParseNode("1").get_enum_value(Mixed) is Mixed.TEXT
+
+
+@pytest.mark.parametrize("value", ["2", "01", "0,2"])
+def test_invalid_numeric_enum_values(value):
+    with pytest.raises(Exception, match="Invalid value"):
+        FormParseNode(value).get_enum_value(Level)
 
 
 def test_enum_collection_round_trips_encoded_values():

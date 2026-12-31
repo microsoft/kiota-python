@@ -7,7 +7,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from enum import Enum
-from typing import Any, Optional, TypeVar
+from typing import Any, Optional, TypeVar, cast
 from urllib.parse import unquote_plus
 from uuid import UUID
 
@@ -170,17 +170,20 @@ class FormParseNode(ParseNode):
 
         if not self._node:
             return None
-        enum_values = [e.value for e in enum_class]  # type: ignore
-        if self._node in enum_values:
-            return enum_class(self._node)  # type: ignore
-        values = self._node.split(',')
-        if not len(values) > 1:
-            raise Exception(f'Invalid value: {self._node} for enum {enum_class}.')
+        # The writer sends integer values as text. Keep exact string matches
+        # first when a mixed enum has both 1 and "1".
+        members = cast(type[K], enum_class).__members__.values()
+        by_value = {member.value: member for member in members if isinstance(member.value, str)}
+        for member in members:
+            if isinstance(member.value, int):
+                by_value.setdefault(str(member.value), member)
+        if self._node in by_value:
+            return by_value[self._node]
         result = []
-        for value in values:
-            if value not in enum_values:
+        for value in self._node.split(','):
+            if value not in by_value:
                 raise Exception(f'Invalid value: {value} for enum {enum_class}.')
-            result.append(enum_class(value))  # type: ignore
+            result.append(by_value[value])
         return result  # type: ignore
 
     def get_object_value(self, factory: ParsableFactory[U]) -> U:
