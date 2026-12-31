@@ -718,7 +718,9 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
             # Optional variables before baseurl may expand to nothing. Compare the
             # expansion through baseurl with the same variable on its own.
             base = RequestInformation(
-                url_template="{+" + match[1] + "}", path_parameters={"baseurl": base_url}
+                url_template="{+" + match[1] + "}", path_parameters={
+                    "baseurl": base_url
+                }
             ).url
             if match.start(1) > len("{+"):
                 prefix = RequestInformation(

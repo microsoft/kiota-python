@@ -260,11 +260,13 @@ def test_expanded_base_url_separator(request_adapter, template):
     assert request.url == "https://example.com/caf%C3%A9/users"
 
 
-@pytest.mark.parametrize("template, base_url", [
-    ("{/tenant}{+baseurl}/users", "https://example.com/v2/"),
-    ("{+region,baseurl}/users", "https://example.com/v2/"),
-    ("{+baseurl:23}/users", "https://example.com/v2//"),
-])
+@pytest.mark.parametrize(
+    "template, base_url", [
+        ("{/tenant}{+baseurl}/users", "https://example.com/v2/"),
+        ("{+region,baseurl}/users", "https://example.com/v2/"),
+        ("{+baseurl:23}/users", "https://example.com/v2//"),
+    ]
+)
 def test_expanded_base_url_with_omitted_prefix_or_truncation(request_adapter, template, base_url):
     request_adapter.base_url = base_url
     request = RequestInformation(Method.GET, template, {})
