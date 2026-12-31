@@ -711,14 +711,24 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
         if not base_url.endswith("/"):
             return
         has_separator = template.startswith("{+baseurl}/")
-        if not has_separator and re.match(r"\{\+baseurl(?:\*|:[0-9]+)?[,}]", template):
-            # Expand both sides so encoded paths and optional variables are compared
-            # as they appear in the final URL.
-            base_params = {"baseurl": base_url}
-            expanded_base = RequestInformation(
-                url_template="{+baseurl}", path_parameters=base_params
-            )
-            has_separator = str(request_info.url).startswith(f"{expanded_base.url}/")
+        if not has_separator:
+            match = re.search(r"\{\+(?:[^{}]*,)?(baseurl(?:\*|:[0-9]+)?)(?=[,}])", template)
+            if not match:
+                return
+            # Optional variables before baseurl may expand to nothing. Compare the
+            # expansion through baseurl with the same variable on its own.
+            base = RequestInformation(
+                url_template="{+" + match[1] + "}", path_parameters={"baseurl": base_url}
+            ).url
+            if match.start(1) > len("{+"):
+                prefix = RequestInformation(
+                    url_template=template[:match.end()] + "}",
+                    path_parameters=request_info.path_parameters
+                )
+                prefix.query_parameters = request_info.query_parameters
+                if prefix.url != base:
+                    return
+            has_separator = str(base).endswith("/") and str(request_info.url).startswith(f"{base}/")
         if has_separator:
             request_info.path_parameters["baseurl"] = base_url.rstrip("/")
 

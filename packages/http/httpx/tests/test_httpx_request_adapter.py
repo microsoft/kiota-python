@@ -260,6 +260,34 @@ def test_expanded_base_url_separator(request_adapter, template):
     assert request.url == "https://example.com/caf%C3%A9/users"
 
 
+@pytest.mark.parametrize("template, base_url", [
+    ("{/tenant}{+baseurl}/users", "https://example.com/v2/"),
+    ("{+region,baseurl}/users", "https://example.com/v2/"),
+    ("{+baseurl:23}/users", "https://example.com/v2//"),
+])
+def test_expanded_base_url_with_omitted_prefix_or_truncation(request_adapter, template, base_url):
+    request_adapter.base_url = base_url
+    request = RequestInformation(Method.GET, template, {})
+    request_adapter.set_base_url_for_request_information(request)
+    assert request.url == "https://example.com/v2/users"
+
+
+def test_populated_prefix_keeps_embedded_base_url(request_adapter):
+    request_adapter.base_url = "https://example.com/v2/"
+    template = "{+proxy}{+baseurl}/users"
+    proxy = "https://proxy.example/?target="
+    request = RequestInformation(Method.GET, template, {"proxy": proxy})
+    request_adapter.set_base_url_for_request_information(request)
+    assert request.url == proxy + "https://example.com/v2//users"
+
+
+def test_omitted_prefix_preserves_relative_path_separator(request_adapter):
+    request_adapter.base_url = "https://example.com/v2/"
+    request = RequestInformation(Method.GET, "{/tenant}{+baseurl}users", {})
+    request_adapter.set_base_url_for_request_information(request)
+    assert request.url == "https://example.com/v2/users"
+
+
 def test_get_serialization_writer_factory(request_adapter):
     assert isinstance(
         request_adapter.get_serialization_writer_factory(),
