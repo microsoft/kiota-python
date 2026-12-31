@@ -109,10 +109,9 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
         Returns:
             str: The base url
         """
-        base_url = self._base_url or str(
+        return self._base_url or str(
             self._http_client.base_url
         ) if self._http_client.base_url is not None else ""
-        return base_url.rstrip("/")
 
     @base_url.setter
     def base_url(self, value: str) -> None:
@@ -705,7 +704,35 @@ class HttpxRequestAdapter(RequestAdapter[httpx.Request]):
         return None
 
     def set_base_url_for_request_information(self, request_info: RequestInformation) -> None:
-        request_info.path_parameters["baseurl"] = self.base_url
+        base_url = self.base_url
+        # Builders can share their path parameters across requests.
+        request_info.path_parameters = {**request_info.path_parameters, "baseurl": base_url}
+        template = request_info.url_template or ""
+        if not base_url.endswith("/"):
+            return
+        has_separator = template.startswith("{+baseurl}/")
+        if not has_separator:
+            match = re.search(r"\{\+(?:[^{}]*,)?(baseurl(?:\*|:[0-9]+)?)(?=[,}])", template)
+            if not match:
+                return
+            # Optional variables before baseurl may expand to nothing. Compare the
+            # expansion through baseurl with the same variable on its own.
+            base = RequestInformation(
+                url_template="{+" + match[1] + "}", path_parameters={
+                    "baseurl": base_url
+                }
+            ).url
+            if match.start(1) > len("{+"):
+                prefix = RequestInformation(
+                    url_template=template[:match.end()] + "}",
+                    path_parameters=request_info.path_parameters
+                )
+                prefix.query_parameters = request_info.query_parameters
+                if prefix.url != base:
+                    return
+            has_separator = str(base).endswith("/") and str(request_info.url).startswith(f"{base}/")
+        if has_separator:
+            request_info.path_parameters["baseurl"] = base_url.rstrip("/")
 
     def get_request_from_request_information(
         self,
