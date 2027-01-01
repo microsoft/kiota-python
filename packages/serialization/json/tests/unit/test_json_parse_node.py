@@ -123,6 +123,12 @@ def test_get_collection_of_primitive_values_no_type():
     assert result == ["One", "Two", "Three", "Four", "Five"]
 
 
+@pytest.mark.parametrize("raw_value", [None, ""])
+def test_get_collection_of_primitive_values_none_or_empty_string(raw_value):
+    parse_node = JsonParseNode(raw_value)
+    assert parse_node.get_collection_of_primitive_values(str) == []
+
+
 def test_get_bytes_value():
     parse_node = JsonParseNode("U2Ftd2VsIGlzIHRoZSBiZXN0")
     result = parse_node.get_bytes_value()
