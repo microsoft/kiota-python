@@ -44,3 +44,10 @@ def test_get_valid_content_type():
     factory = JsonParseNodeFactory()
     content_type = factory.get_valid_content_type()
     assert content_type == 'application/json'
+
+
+@pytest.mark.parametrize("payload", [b"null", b"{}", b"42", b"true"])
+def test_root_node_non_array_primitive_collection_returns_empty(payload):
+    factory = JsonParseNodeFactory()
+    root = factory.get_root_parse_node("application/json", payload)
+    assert root.get_collection_of_primitive_values(str) == []

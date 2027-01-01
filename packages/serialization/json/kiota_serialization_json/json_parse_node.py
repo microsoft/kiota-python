@@ -138,9 +138,24 @@ class JsonParseNode(ParseNode):
                 raise Exception(f"Encountered an unknown type during deserialization {t}")
             return converter(item)
 
-        if isinstance(self._json_node, str):
-            return list(map(func, json.loads(self._json_node)))
-        return list(map(func, list(self._json_node)))
+        values = self._get_collection_items()
+        if values is None:
+            return []
+        return list(map(func, values))
+
+    def _get_collection_items(self) -> Optional[list[Any]]:
+        """Resolves the underlying node into a list of raw items, or None if not a collection."""
+        if self._json_node is None:
+            return None
+        values: Any = self._json_node
+        if isinstance(values, str):
+            if not values:
+                return None
+            try:
+                values = json.loads(values)
+            except json.JSONDecodeError:
+                return None
+        return values if isinstance(values, list) else None
 
     def get_collection_of_object_values(self, factory: ParsableFactory[U]) -> Optional[list[U]]:
         """Gets the collection of type U values from the json node

@@ -123,6 +123,32 @@ def test_get_collection_of_primitive_values_no_type():
     assert result == ["One", "Two", "Three", "Four", "Five"]
 
 
+@pytest.mark.parametrize("raw_value", [None, ""])
+def test_get_collection_of_primitive_values_none_or_empty_string(raw_value):
+    parse_node = JsonParseNode(raw_value)
+    assert parse_node.get_collection_of_primitive_values(str) == []
+
+
+@pytest.mark.parametrize(
+    "raw_value",
+    [42, True, {"a": 1}, "null", "42", "true", '{"a": 1}'],
+)
+def test_get_collection_of_primitive_values_non_list_returns_empty(raw_value):
+    parse_node = JsonParseNode(raw_value)
+    assert parse_node.get_collection_of_primitive_values(str) == []
+
+
+@pytest.mark.parametrize("raw_value", ["not-json", "[1, 2", "{broken"])
+def test_get_collection_of_primitive_values_invalid_json_string(raw_value):
+    parse_node = JsonParseNode(raw_value)
+    assert parse_node.get_collection_of_primitive_values(str) == []
+
+
+def test_get_collection_of_primitive_values_json_array_string():
+    assert JsonParseNode('["a", "b"]').get_collection_of_primitive_values(str) == ["a", "b"]
+    assert JsonParseNode("[1, 2, 3]").get_collection_of_primitive_values(int) == [1, 2, 3]
+
+
 def test_get_bytes_value():
     parse_node = JsonParseNode("U2Ftd2VsIGlzIHRoZSBiZXN0")
     result = parse_node.get_bytes_value()
