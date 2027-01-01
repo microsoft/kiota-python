@@ -138,7 +138,11 @@ class JsonParseNode(ParseNode):
                 raise Exception(f"Encountered an unknown type during deserialization {t}")
             return converter(item)
 
+        if self._json_node is None:
+            return []
         if isinstance(self._json_node, str):
+            if not self._json_node:
+                return []
             return list(map(func, json.loads(self._json_node)))
         return list(map(func, list(self._json_node)))
 
