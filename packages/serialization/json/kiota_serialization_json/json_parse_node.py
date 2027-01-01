@@ -140,15 +140,17 @@ class JsonParseNode(ParseNode):
 
         if self._json_node is None:
             return []
-        if isinstance(self._json_node, str):
-            if not self._json_node:
+        values: Any = self._json_node
+        if isinstance(values, str):
+            if not values:
                 return []
             try:
-                parsed = json.loads(self._json_node)
+                values = json.loads(values)
             except json.JSONDecodeError:
                 return []
-            return list(map(func, parsed))
-        return list(map(func, list(self._json_node)))
+        if not isinstance(values, list):
+            return []
+        return list(map(func, values))
 
     def get_collection_of_object_values(self, factory: ParsableFactory[U]) -> Optional[list[U]]:
         """Gets the collection of type U values from the json node
